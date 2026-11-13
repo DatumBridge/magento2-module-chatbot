@@ -74,6 +74,80 @@ class WeaverClient
     }
 
     /**
+     * Create a conversation on Weaver Platform
+     * POST /v1/de/conversations
+     *
+     * @param string $externalUserId Customer ID
+     * @return string|null Conversation ID (wi-...) or null on failure
+     */
+    public function createConversation(string $externalUserId): ?string
+    {
+        $baseUrl = $this->helper->getWeaverBaseUrl();
+        $apiKey  = $this->helper->getWeaverApiKey();
+
+        if (empty($baseUrl) || empty($apiKey)) {
+            $this->helper->log('Weaver credentials not configured for createConversation');
+            return null;
+        }
+
+        $endpoint = $baseUrl . '/v1/de/conversations';
+        $payload = [
+            'externalUserId' => $externalUserId
+        ];
+
+        try {
+            $response = $this->sendHttpRequest('POST', $endpoint, $payload, $apiKey);
+            if ($response && !empty($response['conversationId'])) {
+                $this->helper->log('Weaver conversation created successfully: ' . $response['conversationId']);
+                return (string)$response['conversationId'];
+            }
+        } catch (\Throwable $e) {
+            $this->helper->log('Error creating Weaver conversation: ' . $e->getMessage());
+        }
+
+        return null;
+    }
+
+    /**
+     * Get or create a conversation on Weaver, then mint the Session PAT
+     *
+     * @param string $sessionId Magento customer session ID
+     * @param string|null $conversationId Weaver conversation ID (if any)
+     * @param string $externalUserId Customer ID
+     * @return array|null Returns ['pat' => string, 'expiresAt' => string, 'conversationId' => string]
+     */
+    public function getOrCreateSessionPat(string $sessionId, ?string $conversationId, string $externalUserId): ?array
+    {
+        // 1. If conversationId is missing, create a real conversation on Weaver
+        if (empty($conversationId)) {
+            $conversationId = $this->createConversation($externalUserId);
+            if (empty($conversationId)) {
+                return null;
+            }
+        }
+
+        // 2. Try minting PAT
+        $result = $this->mintSessionPat($sessionId, $conversationId, $externalUserId);
+
+        // 3. If failed (e.g. conversation expired or not found), create a new conversation and retry
+        if (!$result) {
+            $this->helper->log('Minting failed with conversationId ' . $conversationId . ', creating fresh conversation on Weaver...');
+            $newConvId = $this->createConversation($externalUserId);
+            if ($newConvId) {
+                $conversationId = $newConvId;
+                $result = $this->mintSessionPat($sessionId, $conversationId, $externalUserId);
+            }
+        }
+
+        if ($result && !empty($result['pat'])) {
+            $result['conversationId'] = $conversationId;
+            return $result;
+        }
+
+        return null;
+    }
+
+    /**
      * Revoke Session PAT from Weaver Gateway
      * DELETE /v1/de/sessions/{sessionId}?conversationId={conversationId}
      *
@@ -141,7 +215,9 @@ class WeaverClient
         $rawResponse = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $curlError = curl_error($ch);
-        curl_close($ch);
+        if (PHP_VERSION_ID < 80500 && is_resource($ch)) {
+            curl_close($ch);
+        }
 
         if ($curlError) {
             throw new \RuntimeException('cURL error: ' . $curlError);

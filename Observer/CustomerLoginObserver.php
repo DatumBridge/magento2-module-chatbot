@@ -71,35 +71,47 @@ class CustomerLoginObserver implements ObserverInterface
                 'conversationId' => $conversationId
             ]);
 
-            // If a conversation was opened before login, mint the session PAT
-            if (!empty($conversationId) && !empty($sessionId)) {
-                $result = $this->weaverClient->mintSessionPat($sessionId, $conversationId, $externalUserId);
+            // Mint or create Weaver conversation and Session PAT
+            if (!empty($sessionId)) {
+                $result = $this->weaverClient->getOrCreateSessionPat($sessionId, $conversationId, $externalUserId);
 
                 if ($result && !empty($result['pat'])) {
                     $pat = (string)$result['pat'];
+                    $resolvedConvId = (string)($result['conversationId'] ?? $conversationId);
                     $ttl = $this->helper->getCookieTtl();
 
-                    // Store PAT into customer session for server-side access
-                    $this->customerSession->setData('weaver_customer_pat', $pat);
+                    // 1. Ensure conversationId is stored in public cookie so Chatbox uses this active session
+                    $convCookieMetadata = $this->cookieMetadataFactory
+                        ->createPublicCookieMetadata()
+                        ->setDuration(86400 * 7)
+                        ->setPath('/')
+                        ->setHttpOnly(false)
+                        ->setSameSite('Lax')
+                        ->setSecure($this->request->isSecure());
+                    $this->cookieManager->setPublicCookie(ChatbotHelper::COOKIE_NAME_CONVERSATION, $resolvedConvId, $convCookieMetadata);
 
-                    // Write PAT to public cookie so Chatbox Widget JS can attach it in headers
-                    $cookieMetadata = $this->cookieMetadataFactory
+                    // 2. Store PAT into public cookie so Chatbox Widget JS can attach it in headers
+                    $patCookieMetadata = $this->cookieMetadataFactory
                         ->createPublicCookieMetadata()
                         ->setDuration($ttl)
                         ->setPath('/')
                         ->setHttpOnly(false)
                         ->setSameSite('Lax')
                         ->setSecure($this->request->isSecure());
+                    $this->cookieManager->setPublicCookie(ChatbotHelper::COOKIE_NAME_PAT, $pat, $patCookieMetadata);
 
-                    $this->cookieManager->setPublicCookie(ChatbotHelper::COOKIE_NAME_PAT, $pat, $cookieMetadata);
+                    // 3. Store into customer session for server-side access
+                    $this->customerSession->setData('weaver_customer_pat', $pat);
+                    $this->customerSession->setData('weaver_conversation_id', $resolvedConvId);
 
-                    $this->helper->log('Weaver PAT successfully stored in cookie and customer session', [
-                        'cookieName' => ChatbotHelper::COOKIE_NAME_PAT,
-                        'ttl'        => $ttl
+                    $this->helper->log('Weaver conversation and PAT successfully stored in cookies', [
+                        'conversationId' => $resolvedConvId,
+                        'patPrefix'      => substr($pat, 0, 10) . '...',
+                        'ttl'            => $ttl
                     ]);
+                } else {
+                    $this->helper->log('Failed to get or create Session PAT from Weaver');
                 }
-            } else {
-                $this->helper->log('No active weaver_conversation_id found during login. PAT will be minted on demand if chat opens.');
             }
         } catch (\Throwable $e) {
             $this->helper->log('Exception in CustomerLoginObserver: ' . $e->getMessage());

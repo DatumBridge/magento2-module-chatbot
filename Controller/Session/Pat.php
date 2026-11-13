@@ -81,33 +81,25 @@ class Pat extends Action implements HttpGetActionInterface, HttpPostActionInterf
             $conversationId = (string)$this->cookieManager->getCookie(ChatbotHelper::COOKIE_NAME_CONVERSATION);
         }
 
-        if (empty($conversationId)) {
-            return $result->setData([
-                'success'    => false,
-                'isLoggedIn' => true,
-                'pat'        => null,
-                'message'    => 'conversationId is required to mint PAT'
-            ]);
-        }
-
-        // Save conversationId to cookie if provided via param
-        $cookieMetadata = $this->cookieMetadataFactory
-            ->createPublicCookieMetadata()
-            ->setDuration(86400 * 7)
-            ->setPath('/')
-            ->setHttpOnly(false)
-            ->setSameSite('Lax')
-            ->setSecure($this->getRequest()->isSecure());
-        $this->cookieManager->setPublicCookie(ChatbotHelper::COOKIE_NAME_CONVERSATION, $conversationId, $cookieMetadata);
-
-        // 2. Mint PAT from Weaver
-        $mintResult = $this->weaverClient->mintSessionPat($sessionId, $conversationId, $customerId);
+        // 2. Mint or create Weaver conversation and Session PAT
+        $mintResult = $this->weaverClient->getOrCreateSessionPat($sessionId, $conversationId, $customerId);
 
         if ($mintResult && !empty($mintResult['pat'])) {
             $pat = (string)$mintResult['pat'];
+            $resolvedConvId = (string)($mintResult['conversationId'] ?? $conversationId);
             $ttl = $this->helper->getCookieTtl();
 
-            // Set cookie
+            // 1. Set conversationId cookie
+            $convCookieMetadata = $this->cookieMetadataFactory
+                ->createPublicCookieMetadata()
+                ->setDuration(86400 * 7)
+                ->setPath('/')
+                ->setHttpOnly(false)
+                ->setSameSite('Lax')
+                ->setSecure($this->getRequest()->isSecure());
+            $this->cookieManager->setPublicCookie(ChatbotHelper::COOKIE_NAME_CONVERSATION, $resolvedConvId, $convCookieMetadata);
+
+            // 2. Set PAT cookie
             $patCookieMetadata = $this->cookieMetadataFactory
                 ->createPublicCookieMetadata()
                 ->setDuration($ttl)
@@ -117,12 +109,14 @@ class Pat extends Action implements HttpGetActionInterface, HttpPostActionInterf
                 ->setSecure($this->getRequest()->isSecure());
             $this->cookieManager->setPublicCookie(ChatbotHelper::COOKIE_NAME_PAT, $pat, $patCookieMetadata);
             $this->customerSession->setData('weaver_customer_pat', $pat);
+            $this->customerSession->setData('weaver_conversation_id', $resolvedConvId);
 
             return $result->setData([
-                'success'    => true,
-                'isLoggedIn' => true,
-                'pat'        => $pat,
-                'expiresAt'  => $mintResult['expiresAt'] ?? null
+                'success'        => true,
+                'isLoggedIn'     => true,
+                'pat'            => $pat,
+                'conversationId' => $resolvedConvId,
+                'expiresAt'      => $mintResult['expiresAt'] ?? null
             ]);
         }
 

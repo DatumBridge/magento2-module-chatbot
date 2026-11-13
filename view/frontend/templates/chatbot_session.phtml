@@ -56,11 +56,7 @@ if (!$block->isEnabled()) {
 
         syncPat: function(conversationId, callback) {
             var self = this;
-            var cid = conversationId || self.getConversationId();
-            if (!cid) {
-                if (callback) callback(null);
-                return;
-            }
+            var cid = conversationId || self.getConversationId() || '';
 
             var xhr = new XMLHttpRequest();
             xhr.open('POST', self.mintUrl, true);
@@ -71,7 +67,11 @@ if (!$block->isEnabled()) {
                     try {
                         var res = JSON.parse(xhr.responseText);
                         if (res.success && res.pat) {
-                            self.notifyIframe(res.pat);
+                            if (res.conversationId) {
+                                setCookie('weaver_conversation_id', res.conversationId, 86400 * 7);
+                            }
+                            setCookie('weaver_customer_pat', res.pat, 43200);
+                            self.notifyIframe(res.pat, res.conversationId);
                             if (callback) callback(res.pat);
                         } else {
                             if (callback) callback(null);
@@ -84,13 +84,13 @@ if (!$block->isEnabled()) {
             xhr.send('conversationId=' + encodeURIComponent(cid));
         },
 
-        notifyIframe: function(pat) {
+        notifyIframe: function(pat, conversationId) {
             var iframe = document.getElementById('myIframe');
             if (iframe && iframe.contentWindow) {
                 iframe.contentWindow.postMessage({
                     type: 'WEAVER_CUSTOMER_PAT',
                     pat: pat,
-                    conversationId: this.getConversationId(),
+                    conversationId: conversationId || this.getConversationId(),
                     isLoggedIn: this.isLoggedIn
                 }, '*');
             }
@@ -105,12 +105,12 @@ if (!$block->isEnabled()) {
             var currentPat = window.DatumBridgeChatbot.getPat();
             var currentConv = window.DatumBridgeChatbot.getConversationId();
 
-            if (window.DatumBridgeChatbot.isLoggedIn && !currentPat && currentConv) {
+            if (!currentPat) {
                 window.DatumBridgeChatbot.syncPat(currentConv, function(pat) {
                     window.DatumBridgeChatbot.notifyIframe(pat);
                 });
             } else {
-                window.DatumBridgeChatbot.notifyIframe(currentPat);
+                window.DatumBridgeChatbot.notifyIframe(currentPat, currentConv);
             }
         } else if (event.data.type === 'WEAVER_SET_CONVERSATION') {
             if (event.data.conversationId) {
@@ -119,12 +119,25 @@ if (!$block->isEnabled()) {
         }
     });
 
-    // Check on page load if logged in and has conversation but missing PAT
-    if (window.DatumBridgeChatbot.isLoggedIn) {
-        var conv = window.DatumBridgeChatbot.getConversationId();
-        var pat = window.DatumBridgeChatbot.getPat();
-        if (conv && !pat) {
-            window.DatumBridgeChatbot.syncPat(conv);
+    // Detect logged in customer reliably using Magento customerData (bypassing Full Page Cache)
+    if (typeof require !== 'undefined') {
+        require(['Magento_Customer/js/customer-data'], function(customerData) {
+            var checkCustomer = function() {
+                var customer = customerData.get('customer')();
+                var hasLoggedIn = customer && (customer.firstname || customer.fullname);
+                if (hasLoggedIn) {
+                    window.DatumBridgeChatbot.isLoggedIn = true;
+                    if (!window.DatumBridgeChatbot.getPat()) {
+                        window.DatumBridgeChatbot.syncPat();
+                    }
+                }
+            };
+            customerData.get('customer').subscribe(checkCustomer);
+            checkCustomer();
+        });
+    } else {
+        if (window.DatumBridgeChatbot.isLoggedIn && !window.DatumBridgeChatbot.getPat()) {
+            window.DatumBridgeChatbot.syncPat();
         }
     }
 })();
