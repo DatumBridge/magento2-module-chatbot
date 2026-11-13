@@ -74,9 +74,11 @@ if (!$block->isEnabled()) {
                             self.notifyIframe(res.pat, res.conversationId);
                             if (callback) callback(res.pat);
                         } else {
+                            self.notifyIframe(null, cid);
                             if (callback) callback(null);
                         }
                     } catch (e) {
+                        self.notifyIframe(null, cid);
                         if (callback) callback(null);
                     }
                 }
@@ -89,9 +91,9 @@ if (!$block->isEnabled()) {
             if (iframe && iframe.contentWindow) {
                 iframe.contentWindow.postMessage({
                     type: 'WEAVER_CUSTOMER_PAT',
-                    pat: pat,
+                    pat: pat || null,
                     conversationId: conversationId || this.getConversationId(),
-                    isLoggedIn: this.isLoggedIn
+                    isLoggedIn: this.isLoggedIn || !!pat
                 }, '*');
             }
         }
@@ -105,12 +107,14 @@ if (!$block->isEnabled()) {
             var currentPat = window.DatumBridgeChatbot.getPat();
             var currentConv = window.DatumBridgeChatbot.getConversationId();
 
-            if (!currentPat) {
+            if (currentPat) {
+                window.DatumBridgeChatbot.notifyIframe(currentPat, currentConv);
+            } else if (window.DatumBridgeChatbot.isLoggedIn) {
                 window.DatumBridgeChatbot.syncPat(currentConv, function(pat) {
-                    window.DatumBridgeChatbot.notifyIframe(pat);
+                    window.DatumBridgeChatbot.notifyIframe(pat, currentConv);
                 });
             } else {
-                window.DatumBridgeChatbot.notifyIframe(currentPat, currentConv);
+                window.DatumBridgeChatbot.notifyIframe(null, currentConv);
             }
         } else if (event.data.type === 'WEAVER_SET_CONVERSATION') {
             if (event.data.conversationId) {
@@ -123,12 +127,19 @@ if (!$block->isEnabled()) {
     if (typeof require !== 'undefined') {
         require(['Magento_Customer/js/customer-data'], function(customerData) {
             var checkCustomer = function() {
+                var pat = window.DatumBridgeChatbot.getPat();
                 var customer = customerData.get('customer')();
-                var hasLoggedIn = customer && (customer.firstname || customer.fullname);
-                if (hasLoggedIn) {
-                    window.DatumBridgeChatbot.isLoggedIn = true;
-                    if (!window.DatumBridgeChatbot.getPat()) {
-                        window.DatumBridgeChatbot.syncPat();
+                var hasLoggedIn = !!(customer && (customer.firstname || customer.fullname));
+                window.DatumBridgeChatbot.isLoggedIn = hasLoggedIn;
+
+                if (pat) {
+                    window.DatumBridgeChatbot.notifyIframe(pat);
+                } else if (hasLoggedIn) {
+                    window.DatumBridgeChatbot.syncPat();
+                } else {
+                    // Only notify null if customer section is initialized and confirms logged out
+                    if (customer && typeof customer === 'object' && ('firstname' in customer || 'fullname' in customer)) {
+                        window.DatumBridgeChatbot.notifyIframe(null);
                     }
                 }
             };
@@ -136,9 +147,22 @@ if (!$block->isEnabled()) {
             checkCustomer();
         });
     } else {
-        if (window.DatumBridgeChatbot.isLoggedIn && !window.DatumBridgeChatbot.getPat()) {
+        var pat = window.DatumBridgeChatbot.getPat();
+        if (pat) {
+            window.DatumBridgeChatbot.notifyIframe(pat);
+        } else if (window.DatumBridgeChatbot.isLoggedIn) {
             window.DatumBridgeChatbot.syncPat();
+        } else {
+            window.DatumBridgeChatbot.notifyIframe(null);
         }
     }
+
+    // Re-check and notify iframe on window focus
+    window.addEventListener('focus', function() {
+        var pat = window.DatumBridgeChatbot.getPat();
+        if (pat) {
+            window.DatumBridgeChatbot.notifyIframe(pat);
+        }
+    });
 })();
 </script>
