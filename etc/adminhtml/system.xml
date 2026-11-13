@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © DatumBridge. All rights reserved.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <tab id="datumbridge" translate="label" sortOrder="900">
+            <label>DatumBridge</label>
+        </tab>
+        <section id="datumbridge_chatbot" translate="label" type="text" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+            <class>separator-top</class>
+            <label>Weaver Chatbot Integration</label>
+            <tab>datumbridge</tab>
+            <resource>DatumBridge_Chatbot::config</resource>
+            <group id="general" translate="label" type="text" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Customer Session PAT Settings</label>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Enable Session PAT</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Enable Weaver Digital Employee Customer Session PAT authentication.</comment>
+                </field>
+                <field id="weaver_base_url" translate="label comment" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Weaver Gateway Base URL</label>
+                    <comment>Base URL of Weaver Platform / Agent Gateway, e.g. https://datumbridge-agent.yourdomain.com</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="weaver_api_key" translate="label comment" type="obscure" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Weaver Surface API Key (wek_...)</label>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                    <comment>Surface API Key issued by Weaver Studio for this Digital Employee.</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="pat_cookie_ttl" translate="label comment" type="text" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>PAT Cookie TTL (Seconds)</label>
+                    <comment>Time-To-Live in seconds for customer PAT cookie (Default: 43200 = 12 hours).</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="debug_log" translate="label comment" type="select" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Debug Logging</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Log Weaver Session requests and responses to var/log/datumbridge_chatbot.log</comment>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>

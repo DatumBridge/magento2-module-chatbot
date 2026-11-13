@@ -1,0 +1,30 @@
+{
+    "name": "datumbridge/module-chatbot",
+    "description": "DatumBridge Weaver Digital Employee Customer Session PAT Integration for Magento 2",
+    "type": "magento2-module",
+    "version": "1.0.0",
+    "license": [
+        "Proprietary"
+    ],
+    "authors": [
+        {
+            "name": "DatumBridge Engineering",
+            "email": "engineering@datumbridge.ai",
+            "homepage": "https://datumbridge.ai"
+        }
+    ],
+    "require": {
+        "php": ">=8.1",
+        "magento/framework": "*",
+        "magento/module-customer": "*",
+        "magento/module-store": "*"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "DatumBridge\\Chatbot\\": ""
+        }
+    }
+}

@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © DatumBridge. All rights reserved.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <datumbridge_chatbot>
+            <general>
+                <enabled>1</enabled>
+                <weaver_base_url>https://datumbridge-agent.yourdomain.com</weaver_base_url>
+                <weaver_api_key></weaver_api_key>
+                <pat_cookie_ttl>43200</pat_cookie_ttl>
+                <debug_log>1</debug_log>
+            </general>
+        </datumbridge_chatbot>
+    </default>
+</config>

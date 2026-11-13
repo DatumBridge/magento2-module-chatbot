@@ -1,0 +1,131 @@
+<?php
+/**
+ * Copyright © DatumBridge. All rights reserved.
+ * See LICENSE.txt for license details.
+ */
+/** @var \DatumBridge\Chatbot\Block\SessionBridge $block */
+if (!$block->isEnabled()) {
+    return;
+}
+?>
+<script>
+(function() {
+    'use strict';
+
+    function getCookie(name) {
+        var value = '; ' + document.cookie;
+        var parts = value.split('; ' + name + '=');
+        if (parts.length === 2) {
+            return decodeURIComponent(parts.pop().split(';').shift());
+        }
+        return null;
+    }
+
+    function setCookie(name, value, seconds) {
+        var expires = '';
+        if (seconds) {
+            var date = new Date();
+            date.setTime(date.getTime() + (seconds * 1000));
+            expires = '; expires=' + date.toUTCString();
+        }
+        document.cookie = name + '=' + encodeURIComponent(value || '') + expires + '; path=/; SameSite=Lax';
+    }
+
+    window.DatumBridgeChatbot = {
+        isLoggedIn: <?= $block->isLoggedIn() ? 'true' : 'false' ?>,
+        customerId: <?= json_encode($block->getCustomerId()) ?>,
+        mintUrl: <?= json_encode($block->getMintPatUrl()) ?>,
+
+        getConversationId: function() {
+            return getCookie('weaver_conversation_id');
+        },
+
+        setConversationId: function(convId) {
+            if (!convId) return;
+            setCookie('weaver_conversation_id', convId, 86400 * 7);
+            
+            // If customer is already logged in, automatically mint PAT for this new conversation
+            if (this.isLoggedIn && !this.getPat()) {
+                this.syncPat(convId);
+            }
+        },
+
+        getPat: function() {
+            return getCookie('weaver_customer_pat');
+        },
+
+        syncPat: function(conversationId, callback) {
+            var self = this;
+            var cid = conversationId || self.getConversationId();
+            if (!cid) {
+                if (callback) callback(null);
+                return;
+            }
+
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', self.mintUrl, true);
+            xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            xhr.onreadystatechange = function() {
+                if (xhr.readyState === 4) {
+                    try {
+                        var res = JSON.parse(xhr.responseText);
+                        if (res.success && res.pat) {
+                            self.notifyIframe(res.pat);
+                            if (callback) callback(res.pat);
+                        } else {
+                            if (callback) callback(null);
+                        }
+                    } catch (e) {
+                        if (callback) callback(null);
+                    }
+                }
+            };
+            xhr.send('conversationId=' + encodeURIComponent(cid));
+        },
+
+        notifyIframe: function(pat) {
+            var iframe = document.getElementById('myIframe');
+            if (iframe && iframe.contentWindow) {
+                iframe.contentWindow.postMessage({
+                    type: 'WEAVER_CUSTOMER_PAT',
+                    pat: pat,
+                    conversationId: this.getConversationId(),
+                    isLoggedIn: this.isLoggedIn
+                }, '*');
+            }
+        }
+    };
+
+    // Listen for events from Chatbox iframe (cross-origin / iframe support)
+    window.addEventListener('message', function(event) {
+        if (!event.data || typeof event.data !== 'object') return;
+
+        if (event.data.type === 'WEAVER_GET_SESSION') {
+            var currentPat = window.DatumBridgeChatbot.getPat();
+            var currentConv = window.DatumBridgeChatbot.getConversationId();
+
+            if (window.DatumBridgeChatbot.isLoggedIn && !currentPat && currentConv) {
+                window.DatumBridgeChatbot.syncPat(currentConv, function(pat) {
+                    window.DatumBridgeChatbot.notifyIframe(pat);
+                });
+            } else {
+                window.DatumBridgeChatbot.notifyIframe(currentPat);
+            }
+        } else if (event.data.type === 'WEAVER_SET_CONVERSATION') {
+            if (event.data.conversationId) {
+                window.DatumBridgeChatbot.setConversationId(event.data.conversationId);
+            }
+        }
+    });
+
+    // Check on page load if logged in and has conversation but missing PAT
+    if (window.DatumBridgeChatbot.isLoggedIn) {
+        var conv = window.DatumBridgeChatbot.getConversationId();
+        var pat = window.DatumBridgeChatbot.getPat();
+        if (conv && !pat) {
+            window.DatumBridgeChatbot.syncPat(conv);
+        }
+    }
+})();
+</script>

@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © DatumBridge. All rights reserved.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <!-- Event triggered when a customer logs into Magento Storefront -->
+    <event name="customer_login">
+        <observer name="datumbridge_chatbot_customer_login_observer" instance="DatumBridge\Chatbot\Observer\CustomerLoginObserver" />
+    </event>
+
+    <!-- Event triggered when a customer logs out of Magento Storefront -->
+    <event name="customer_logout">
+        <observer name="datumbridge_chatbot_customer_logout_observer" instance="DatumBridge\Chatbot\Observer\CustomerLogoutObserver" />
+    </event>
+</config>
