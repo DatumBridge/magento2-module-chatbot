@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © DatumBridge. All rights reserved.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="Magento\Framework\View\Element\UiComponent\DataProvider\CollectionFactory">
+        <arguments>
+            <argument name="collections" xsi:type="array">
+                <item name="datumbridge_exchange_listing_data_source" xsi:type="string">DatumBridge\Chatbot\Model\ResourceModel\ExchangeRequest\Grid\Collection</item>
+                <item name="datumbridge_ticket_listing_data_source" xsi:type="string">DatumBridge\Chatbot\Model\ResourceModel\Ticket\Grid\Collection</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="DatumBridge\Chatbot\Model\ResourceModel\ExchangeRequest\Grid\Collection"
+                 type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">datumbridge_exchange_request</argument>
+            <argument name="resourceModel" xsi:type="string">DatumBridge\Chatbot\Model\ResourceModel\ExchangeRequest</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="DatumBridge\Chatbot\Model\ResourceModel\Ticket\Grid\Collection"
+                 type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">datumbridge_support_ticket</argument>
+            <argument name="resourceModel" xsi:type="string">DatumBridge\Chatbot\Model\ResourceModel\Ticket</argument>
+        </arguments>
+    </virtualType>
+</config>

@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace DatumBridge\Chatbot\Observer;
 
 use DatumBridge\Chatbot\Helper\Data as ChatbotHelper;
+use DatumBridge\Chatbot\Service\CustomerTokenCookie;
 use DatumBridge\Chatbot\Service\WeaverClient;
 use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\RequestInterface;
@@ -24,6 +25,7 @@ class CustomerLogoutObserver implements ObserverInterface
     protected ChatbotHelper $helper;
     protected WeaverClient $weaverClient;
     protected RequestInterface $request;
+    protected CustomerTokenCookie $customerTokenCookie;
 
     public function __construct(
         CookieManagerInterface $cookieManager,
@@ -31,7 +33,8 @@ class CustomerLogoutObserver implements ObserverInterface
         CustomerSession $customerSession,
         ChatbotHelper $helper,
         WeaverClient $weaverClient,
-        RequestInterface $request
+        RequestInterface $request,
+        CustomerTokenCookie $customerTokenCookie
     ) {
         $this->cookieManager = $cookieManager;
         $this->cookieMetadataFactory = $cookieMetadataFactory;
@@ -39,6 +42,7 @@ class CustomerLogoutObserver implements ObserverInterface
         $this->helper = $helper;
         $this->weaverClient = $weaverClient;
         $this->request = $request;
+        $this->customerTokenCookie = $customerTokenCookie;
     }
 
     public function execute(Observer $observer): void
@@ -69,6 +73,9 @@ class CustomerLogoutObserver implements ObserverInterface
                 ->setSecure($this->request->isSecure());
 
             $this->cookieManager->deleteCookie(ChatbotHelper::COOKIE_NAME_PAT, $cookieMetadata);
+
+            // Revoke and delete the customer token used by the "my orders" tools
+            $this->customerTokenCookie->clear();
 
             // Clear session data
             $this->customerSession->unsetData('weaver_customer_pat');

@@ -50,6 +50,51 @@
                     <comment>Log Weaver Session requests and responses to var/log/datumbridge_chatbot.log</comment>
                 </field>
             </group>
+            <group id="order_support" translate="label" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>AI Customer Service - Order Support</label>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Enable Guest Order Lookup</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Public endpoint POST /weaver/order/lookup. A shopper must give the order number and the email or phone used on the order.</comment>
+                </field>
+                <field id="token_ttl" translate="label comment" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Order Access Token TTL (Seconds)</label>
+                    <comment>How long a verified lookup lets the assistant act on the order (default 1800).</comment>
+                    <validate>validate-digits</validate>
+                </field>
+                <field id="eta_days_after_order" translate="label comment" type="text" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Estimated Delivery: Days After Order</label>
+                    <comment>Used while the order has no shipment yet (default 5).</comment>
+                    <validate>validate-digits</validate>
+                </field>
+                <field id="eta_days_after_ship" translate="label comment" type="text" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Estimated Delivery: Days After Shipment</label>
+                    <comment>Used once a shipment exists (default 3).</comment>
+                    <validate>validate-digits</validate>
+                </field>
+                <field id="packing_statuses" translate="label comment" type="multiselect" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Packing Statuses</label>
+                    <source_model>Magento\Sales\Model\Config\Source\Order\Status</source_model>
+                    <can_be_empty>1</can_be_empty>
+                    <comment>Order statuses meaning the warehouse is packing. Orders in these statuses, or with a shipment, can no longer change their delivery address.</comment>
+                </field>
+                <field id="delivered_statuses" translate="label comment" type="multiselect" sortOrder="60" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Delivered Statuses</label>
+                    <source_model>Magento\Sales\Model\Config\Source\Order\Status</source_model>
+                    <can_be_empty>1</can_be_empty>
+                    <comment>Order statuses meaning the parcel was delivered. Without one, a Complete order counts as delivered once its estimated date has passed.</comment>
+                </field>
+                <field id="exchange_days" translate="label comment" type="text" sortOrder="70" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Size Exchange Window (Days)</label>
+                    <comment>Days after the parcel is received during which a size exchange is accepted (default 7).</comment>
+                    <validate>validate-digits</validate>
+                </field>
+                <field id="exchange_discounted" translate="label comment" type="select" sortOrder="80" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Allow Exchange for Discounted Items</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>No = only full-price items can be exchanged.</comment>
+                </field>
+            </group>
         </section>
     </system>
 </config>

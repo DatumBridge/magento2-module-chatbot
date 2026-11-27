@@ -1,0 +1,38 @@
+<?php
+/**
+ * Copyright © DatumBridge. All rights reserved.
+ * See LICENSE.txt for license details.
+ */
+declare(strict_types=1);
+
+namespace DatumBridge\Chatbot\Controller\Ticket;
+
+use DatumBridge\Chatbot\Controller\AbstractJsonPost;
+use DatumBridge\Chatbot\Helper\Data as ChatbotHelper;
+use DatumBridge\Chatbot\Model\Ticket\TicketService;
+use Magento\Framework\App\Request\Http as HttpRequest;
+use Magento\Framework\Controller\Result\JsonFactory;
+
+/**
+ * POST /weaver/ticket/options
+ * Body: {"order_access_token": "dbo1..."}
+ */
+class Options extends AbstractJsonPost
+{
+    private TicketService $ticketService;
+
+    public function __construct(
+        HttpRequest $request,
+        JsonFactory $resultJsonFactory,
+        ChatbotHelper $helper,
+        TicketService $ticketService
+    ) {
+        parent::__construct($request, $resultJsonFactory, $helper);
+        $this->ticketService = $ticketService;
+    }
+
+    protected function handle(array $body): array
+    {
+        return $this->ticketService->options((string)($body['order_access_token'] ?? ''));
+    }
+}

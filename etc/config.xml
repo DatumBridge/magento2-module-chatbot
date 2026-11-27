@@ -15,6 +15,16 @@
                 <pat_cookie_ttl>43200</pat_cookie_ttl>
                 <debug_log>1</debug_log>
             </general>
+            <order_support>
+                <enabled>1</enabled>
+                <token_ttl>1800</token_ttl>
+                <eta_days_after_order>5</eta_days_after_order>
+                <eta_days_after_ship>3</eta_days_after_ship>
+                <packing_statuses></packing_statuses>
+                <delivered_statuses></delivered_statuses>
+                <exchange_days>7</exchange_days>
+                <exchange_discounted>0</exchange_discounted>
+            </order_support>
         </datumbridge_chatbot>
     </default>
 </config>

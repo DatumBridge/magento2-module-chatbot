@@ -54,6 +54,11 @@ if (!$block->isEnabled()) {
             return getCookie('weaver_customer_pat');
         },
 
+        // Signed customer token for the AI "my orders" tools (set server-side at login / PAT sync).
+        getCustomerToken: function() {
+            return this.isLoggedIn ? getCookie('weaver_customer_token') : null;
+        },
+
         syncPat: function(conversationId, callback) {
             var self = this;
             var cid = conversationId || self.getConversationId() || '';
@@ -92,6 +97,7 @@ if (!$block->isEnabled()) {
                 iframe.contentWindow.postMessage({
                     type: 'WEAVER_CUSTOMER_PAT',
                     pat: pat || null,
+                    customerToken: this.getCustomerToken(),
                     conversationId: conversationId || this.getConversationId(),
                     isLoggedIn: this.isLoggedIn || !!pat
                 }, '*');
@@ -107,7 +113,7 @@ if (!$block->isEnabled()) {
             var currentPat = window.DatumBridgeChatbot.getPat();
             var currentConv = window.DatumBridgeChatbot.getConversationId();
 
-            if (currentPat) {
+            if (currentPat && (window.DatumBridgeChatbot.getCustomerToken() || !window.DatumBridgeChatbot.isLoggedIn)) {
                 window.DatumBridgeChatbot.notifyIframe(currentPat, currentConv);
             } else if (window.DatumBridgeChatbot.isLoggedIn) {
                 window.DatumBridgeChatbot.syncPat(currentConv, function(pat) {

@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace DatumBridge\Chatbot\Controller\Session;
 
 use DatumBridge\Chatbot\Helper\Data as ChatbotHelper;
+use DatumBridge\Chatbot\Service\CustomerTokenCookie;
 use DatumBridge\Chatbot\Service\WeaverClient;
 use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\Action\Action;
@@ -29,6 +30,7 @@ class Pat extends Action implements HttpGetActionInterface, HttpPostActionInterf
     protected WeaverClient $weaverClient;
     protected CookieManagerInterface $cookieManager;
     protected CookieMetadataFactory $cookieMetadataFactory;
+    protected CustomerTokenCookie $customerTokenCookie;
 
     public function __construct(
         Context $context,
@@ -37,7 +39,8 @@ class Pat extends Action implements HttpGetActionInterface, HttpPostActionInterf
         ChatbotHelper $helper,
         WeaverClient $weaverClient,
         CookieManagerInterface $cookieManager,
-        CookieMetadataFactory $cookieMetadataFactory
+        CookieMetadataFactory $cookieMetadataFactory,
+        CustomerTokenCookie $customerTokenCookie
     ) {
         parent::__construct($context);
         $this->resultJsonFactory = $resultJsonFactory;
@@ -46,6 +49,7 @@ class Pat extends Action implements HttpGetActionInterface, HttpPostActionInterf
         $this->weaverClient = $weaverClient;
         $this->cookieManager = $cookieManager;
         $this->cookieMetadataFactory = $cookieMetadataFactory;
+        $this->customerTokenCookie = $customerTokenCookie;
     }
 
     public function execute()
@@ -70,6 +74,8 @@ class Pat extends Action implements HttpGetActionInterface, HttpPostActionInterf
         }
 
         $customerId = (string)$this->customerSession->getCustomerId();
+        // Fresh customer token every time the widget syncs the session.
+        $customerToken = $this->customerTokenCookie->set((int)$customerId);
         $sessionId = (string)$this->customerSession->getSessionId();
         if (empty($sessionId)) {
             $sessionId = session_id() ?: ('sid_' . $customerId . '_' . time());
@@ -116,7 +122,8 @@ class Pat extends Action implements HttpGetActionInterface, HttpPostActionInterf
                 'isLoggedIn'     => true,
                 'pat'            => $pat,
                 'conversationId' => $resolvedConvId,
-                'expiresAt'      => $mintResult['expiresAt'] ?? null
+                'expiresAt'      => $mintResult['expiresAt'] ?? null,
+                'customerToken'  => $customerToken['token'] ?? null
             ]);
         }
 
@@ -124,6 +131,7 @@ class Pat extends Action implements HttpGetActionInterface, HttpPostActionInterf
             'success'    => false,
             'isLoggedIn' => true,
             'pat'        => null,
+            'customerToken' => $customerToken['token'] ?? null,
             'message'    => 'Failed to mint PAT from Weaver Platform'
         ]);
     }

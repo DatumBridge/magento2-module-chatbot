@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © DatumBridge. All rights reserved.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Acl/etc/acl.xsd">
+    <acl>
+        <resources>
+            <resource id="Magento_Backend::admin">
+                <resource id="Magento_Sales::sales">
+                    <resource id="Magento_Sales::sales_operation">
+                        <resource id="DatumBridge_Chatbot::exchange" title="AI Size Exchange Requests" translate="title" sortOrder="60">
+                            <resource id="DatumBridge_Chatbot::exchange_update" title="Update Exchange Status" translate="title" sortOrder="10"/>
+                        </resource>
+                        <resource id="DatumBridge_Chatbot::ticket" title="AI Support Tickets" translate="title" sortOrder="61">
+                            <resource id="DatumBridge_Chatbot::ticket_update" title="Update Ticket Status" translate="title" sortOrder="10"/>
+                        </resource>
+                    </resource>
+                </resource>
+                <resource id="Magento_Backend::stores">
+                    <resource id="Magento_Backend::stores_settings">
+                        <resource id="Magento_Config::config">
+                            <resource id="DatumBridge_Chatbot::config" title="DatumBridge Chatbot" translate="title" sortOrder="900"/>
+                        </resource>
+                    </resource>
+                </resource>
+            </resource>
+        </resources>
+    </acl>
+</config>

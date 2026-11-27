@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © DatumBridge. All rights reserved.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Backend:etc/menu.xsd">
+    <menu>
+        <add id="DatumBridge_Chatbot::exchange" title="AI Size Exchanges" translate="title" module="DatumBridge_Chatbot"
+             sortOrder="60" parent="Magento_Sales::sales_operation" action="datumbridge/exchange/index"
+             resource="DatumBridge_Chatbot::exchange"/>
+        <add id="DatumBridge_Chatbot::ticket" title="AI Support Tickets" translate="title" module="DatumBridge_Chatbot"
+             sortOrder="61" parent="Magento_Sales::sales_operation" action="datumbridge/ticket/index"
+             resource="DatumBridge_Chatbot::ticket"/>
+    </menu>
+</config>

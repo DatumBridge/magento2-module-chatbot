@@ -1,0 +1,102 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © DatumBridge. All rights reserved.
+ * See LICENSE.txt for license details.
+ */
+-->
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <table name="datumbridge_exchange_request" resource="sales" engine="innodb" comment="Size exchange requests created by the AI customer-service assistant">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="true" comment="Entity ID"/>
+        <column xsi:type="varchar" name="request_number" length="32" nullable="true" comment="Public request number, e.g. EX000001"/>
+        <column xsi:type="int" name="order_id" unsigned="true" nullable="false" comment="Sales order ID"/>
+        <column xsi:type="varchar" name="order_increment_id" length="50" nullable="false" comment="Order number"/>
+        <column xsi:type="smallint" name="store_id" unsigned="true" nullable="false" default="0" comment="Store ID"/>
+        <column xsi:type="int" name="order_item_id" unsigned="true" nullable="false" comment="Visible order item ID"/>
+        <column xsi:type="varchar" name="product_name" length="255" nullable="true" comment="Product name"/>
+        <column xsi:type="varchar" name="color" length="64" nullable="true" comment="Colour (unchanged)"/>
+        <column xsi:type="varchar" name="sku_from" length="64" nullable="true" comment="Ordered variant SKU"/>
+        <column xsi:type="varchar" name="size_from" length="64" nullable="true" comment="Ordered size"/>
+        <column xsi:type="varchar" name="sku_to" length="64" nullable="true" comment="Requested variant SKU"/>
+        <column xsi:type="varchar" name="size_to" length="64" nullable="true" comment="Requested size"/>
+        <column xsi:type="varchar" name="method" length="32" nullable="false" comment="at_delivery or return_ship"/>
+        <column xsi:type="varchar" name="status" length="32" nullable="false" default="created" comment="created, reviewing, awaiting_pickup, completed, rejected"/>
+        <column xsi:type="text" name="note" nullable="true" comment="Shopper note"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP" comment="Created at"/>
+        <column xsi:type="timestamp" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP" comment="Updated at"/>
+        <column xsi:type="timestamp" name="reviewing_at" nullable="true" comment="Moved to reviewing"/>
+        <column xsi:type="timestamp" name="awaiting_at" nullable="true" comment="Moved to awaiting pickup"/>
+        <column xsi:type="timestamp" name="completed_at" nullable="true" comment="Completed"/>
+        <column xsi:type="timestamp" name="rejected_at" nullable="true" comment="Rejected"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="DATUMBRIDGE_EXCHANGE_REQUEST_REQUEST_NUMBER">
+            <column name="request_number"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="DATUMBRIDGE_EXCHANGE_REQUEST_ORDER_ID_SALES_ORDER_ENTITY_ID"
+                    table="datumbridge_exchange_request" column="order_id"
+                    referenceTable="sales_order" referenceColumn="entity_id" onDelete="CASCADE"/>
+        <index referenceId="DATUMBRIDGE_EXCHANGE_REQUEST_ORDER_ID" indexType="btree">
+            <column name="order_id"/>
+        </index>
+        <index referenceId="DATUMBRIDGE_EXCHANGE_REQUEST_ORDER_ITEM_ID" indexType="btree">
+            <column name="order_item_id"/>
+        </index>
+        <index referenceId="DATUMBRIDGE_EXCHANGE_REQUEST_STATUS" indexType="btree">
+            <column name="status"/>
+        </index>
+    </table>
+    <table name="datumbridge_support_ticket" resource="sales" engine="innodb" comment="Support tickets (complaints) created by the AI customer-service assistant">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="true" comment="Entity ID"/>
+        <column xsi:type="varchar" name="ticket_number" length="32" nullable="true" comment="Public ticket number, e.g. TK000001"/>
+        <column xsi:type="int" name="order_id" unsigned="true" nullable="false" comment="Sales order ID"/>
+        <column xsi:type="varchar" name="order_increment_id" length="50" nullable="false" comment="Order number"/>
+        <column xsi:type="smallint" name="store_id" unsigned="true" nullable="false" default="0" comment="Store ID"/>
+        <column xsi:type="int" name="order_item_id" unsigned="true" nullable="true" comment="Order item concerned, if any"/>
+        <column xsi:type="varchar" name="product_name" length="255" nullable="true" comment="Product name"/>
+        <column xsi:type="varchar" name="sku" length="64" nullable="true" comment="Variant SKU"/>
+        <column xsi:type="varchar" name="category" length="32" nullable="false" comment="defective, missing_item, late_delivery, wrong_item, refund, other"/>
+        <column xsi:type="text" name="description" nullable="true" comment="Shopper description"/>
+        <column xsi:type="varchar" name="status" length="32" nullable="false" default="received" comment="received, processing, awaiting_customer, resolved"/>
+        <column xsi:type="smallint" name="image_count" unsigned="true" nullable="false" default="0" comment="Uploaded images"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP" comment="Created at"/>
+        <column xsi:type="timestamp" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP" comment="Updated at"/>
+        <column xsi:type="timestamp" name="processing_at" nullable="true" comment="Moved to processing"/>
+        <column xsi:type="timestamp" name="awaiting_at" nullable="true" comment="Waiting for the shopper"/>
+        <column xsi:type="timestamp" name="resolved_at" nullable="true" comment="Resolved"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="DATUMBRIDGE_SUPPORT_TICKET_TICKET_NUMBER">
+            <column name="ticket_number"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="DATUMBRIDGE_SUPPORT_TICKET_ORDER_ID_SALES_ORDER_ENTITY_ID"
+                    table="datumbridge_support_ticket" column="order_id"
+                    referenceTable="sales_order" referenceColumn="entity_id" onDelete="CASCADE"/>
+        <index referenceId="DATUMBRIDGE_SUPPORT_TICKET_ORDER_ID" indexType="btree">
+            <column name="order_id"/>
+        </index>
+        <index referenceId="DATUMBRIDGE_SUPPORT_TICKET_STATUS" indexType="btree">
+            <column name="status"/>
+        </index>
+    </table>
+    <table name="datumbridge_support_ticket_image" resource="sales" engine="innodb" comment="Images attached to support tickets (files under var/datumbridge/tickets)">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="true" comment="Entity ID"/>
+        <column xsi:type="int" name="ticket_id" unsigned="true" nullable="false" comment="Ticket ID"/>
+        <column xsi:type="varchar" name="file" length="255" nullable="false" comment="Path relative to var/datumbridge/tickets"/>
+        <column xsi:type="varchar" name="original_name" length="255" nullable="true" comment="Uploaded file name"/>
+        <column xsi:type="varchar" name="mime_type" length="64" nullable="false" comment="Detected MIME type"/>
+        <column xsi:type="int" name="size" unsigned="true" nullable="false" default="0" comment="Bytes"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP" comment="Uploaded at"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="DATUMBRIDGE_SUPPORT_TICKET_IMAGE_TICKET_ID_DATUMBRIDGE_SUPPORT_TICKET_ENTITY_ID"
+                    table="datumbridge_support_ticket_image" column="ticket_id"
+                    referenceTable="datumbridge_support_ticket" referenceColumn="entity_id" onDelete="CASCADE"/>
+        <index referenceId="DATUMBRIDGE_SUPPORT_TICKET_IMAGE_TICKET_ID" indexType="btree">
+            <column name="ticket_id"/>
+        </index>
+    </table>
+</schema>
