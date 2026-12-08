@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace DatumBridge\Chatbot\Model\Exchange;
 
 use DatumBridge\Chatbot\Helper\Data as ChatbotHelper;
+use DatumBridge\Chatbot\Model\CaseLog\CaseLogger;
 use DatumBridge\Chatbot\Model\OrderLookup;
 use DatumBridge\Chatbot\Model\RateLimiter;
 use DatumBridge\Chatbot\Model\ResourceModel\ExchangeRequest as ExchangeRequestResource;
@@ -24,11 +25,13 @@ use Magento\Sales\Model\Order\Item as OrderItem;
  * Size exchange for a verified order: which sizes the shopper can switch to,
  * whether the brand policy allows it, and creating the request.
  *
- * Policy (slide "Điều kiện đổi size"):
- *  1. within N days of receiving the parcel (any time before delivery),
- *  2. item unused with tags on (the shopper confirms, nothing to check),
- *  3. full-price items only (configurable),
- *  4. one exchange per order line.
+ * Only the size changes (same product, same colour). Policy:
+ *  1. the order is still in an editable status (default: pending) and the
+ *     warehouse has not started packing it, so the new size is simply packed
+ *     instead of the old one,
+ *  2. full-price items only (configurable),
+ *  3. one exchange per order line.
+ * Every request is written to the order case log (CaseLogger).
  */
 class ExchangeService
 {
@@ -46,6 +49,7 @@ class ExchangeService
     private OrderStatusHistoryRepositoryInterface $historyRepository;
     private TimezoneInterface $timezone;
     private RateLimiter $rateLimiter;
+    private CaseLogger $caseLogger;
 
     public function __construct(
         OrderLookup $orderLookup,
@@ -58,7 +62,8 @@ class ExchangeService
         RequestFormatter $formatter,
         OrderStatusHistoryRepositoryInterface $historyRepository,
         TimezoneInterface $timezone,
-        RateLimiter $rateLimiter
+        RateLimiter $rateLimiter,
+        CaseLogger $caseLogger
     ) {
         $this->orderLookup = $orderLookup;
         $this->helper = $helper;
@@ -71,6 +76,7 @@ class ExchangeService
         $this->historyRepository = $historyRepository;
         $this->timezone = $timezone;
         $this->rateLimiter = $rateLimiter;
+        $this->caseLogger = $caseLogger;
     }
 
     /**
@@ -116,12 +122,12 @@ class ExchangeService
             return $this->orderLookup->tokenError();
         }
         $newSize = trim($newSize);
-        if ($newSize === '' || !isset(Request::METHOD_LABELS[$method])) {
-            return $this->orderLookup->error(
-                OrderLookup::ERR_INVALID_INPUT,
-                'Vui lòng chọn size mới và hình thức đổi (đổi khi nhận hàng hoặc gửi trả và đổi size).'
-            );
+        if ($newSize === '') {
+            return $this->orderLookup->error(OrderLookup::ERR_INVALID_INPUT, 'Vui lòng chọn size mới.');
         }
+        // Only one method exists now. Older callers (MCP tool, chatbox card) still
+        // send at_delivery / return_ship: accept them and record before_packing.
+        $method = Request::METHOD_BEFORE_PACKING;
 
         $info = $this->orderLookup->describe($order);
         if (!empty($info['is_canceled'])) {
@@ -202,18 +208,33 @@ class ExchangeService
         $this->requestResource->save($request);
         $this->requestResource->load($request, $request->getId());
 
-        $history = $order->addCommentToStatusHistory(sprintf(
-            '[AI CSKH] Yêu cầu đổi size #%s: %s%s, size %s → %s (%s).%s',
-            $request->getData('request_number'),
-            $item->getName(),
-            $opts['color'] ? ' màu ' . $opts['color'] : '',
-            $opts['current_size'],
-            $target['label'],
-            Request::METHOD_LABELS[$method],
-            $request->getData('note') ? ' Ghi chú: ' . $request->getData('note') : ''
-        ), false, false);
-        $history->setIsCustomerNotified(false);
-        $this->historyRepository->save($history);
+        $this->caseLogger->logCustomer($order, CaseLogger::TYPE_EXCHANGE, CaseLogger::ACTION_CREATED, [
+            'source'        => CaseLogger::SOURCE_EXCHANGE_REQUEST,
+            'case_id'       => (int)$request->getId(),
+            'case_number'   => (string)$request->getData('request_number'),
+            'order_item_id' => (int)$item->getId(),
+            'to_status'     => Request::STATUS_CREATED,
+            'message'       => sprintf(
+                '[AI CSKH] Yêu cầu đổi size #%s: %s%s, size %s → %s (%s).%s',
+                $request->getData('request_number'),
+                $item->getName(),
+                $opts['color'] ? ' màu ' . $opts['color'] : '',
+                $opts['current_size'],
+                $target['label'],
+                Request::METHOD_LABELS[$method],
+                $request->getData('note') ? ' Ghi chú: ' . $request->getData('note') : ''
+            ),
+            'payload'       => [
+                'product_name' => (string)$item->getName(),
+                'color'        => $opts['color'],
+                'sku_from'     => $opts['sku'],
+                'size_from'    => $opts['current_size'],
+                'sku_to'       => $target['sku'],
+                'size_to'      => $target['label'],
+                'method'       => $method,
+                'note'         => $request->getData('note'),
+            ],
+        ]);
 
         return [
             'success' => true,
@@ -280,30 +301,19 @@ class ExchangeService
 
         $conditions = [];
 
-        // 1. Time window
-        $days = $this->helper->getExchangeDays($storeId);
-        if (empty($orderInfo['is_delivered'])) {
-            $conditions[] = $this->condition('window', sprintf('Trong vòng %d ngày kể từ ngày nhận hàng', $days), 'pass', 'Bạn chưa nhận hàng nên vẫn trong thời hạn đổi.');
-        } else {
-            $received = (string)$orderInfo['received_on'];
-            $deadline = (new \DateTimeImmutable($received))->modify('+' . $days . ' days')->format('Y-m-d');
-            $today = $this->timezone->date()->format('Y-m-d');
-            $conditions[] = $today <= $deadline
-                ? $this->condition('window', sprintf('Trong vòng %d ngày kể từ ngày nhận hàng', $days), 'pass', 'Hạn đổi đến ' . date('d/m/Y', strtotime($deadline)) . '.')
-                : $this->condition('window', sprintf('Trong vòng %d ngày kể từ ngày nhận hàng', $days), 'fail', 'Đã quá hạn đổi (hạn cuối ' . date('d/m/Y', strtotime($deadline)) . ').');
-        }
+        // 1. Order still pending and not packed
+        $conditions[] = !empty($orderInfo['is_editable'])
+            ? $this->condition('order_status', 'Đơn hàng đang chờ xử lý, chưa đóng gói', 'pass', 'Đơn hàng chưa được đóng gói nên có thể đổi size.')
+            : $this->condition('order_status', 'Đơn hàng đang chờ xử lý, chưa đóng gói', 'fail', (string)($orderInfo['edit_block_reason'] ?: 'Đơn hàng không còn ở trạng thái cho phép đổi size.'));
 
-        // 2. Tags on, unused: only the shopper knows.
-        $conditions[] = $this->condition('condition', 'Sản phẩm còn nguyên tem, chưa qua sử dụng', 'confirm', 'Bạn vui lòng xác nhận khi gửi yêu cầu.');
-
-        // 3. Full price
+        // 2. Full price
         $discounted = (float)$item->getDiscountAmount() > 0.001
             || ((float)$item->getOriginalPrice() > 0 && (float)$item->getPrice() < (float)$item->getOriginalPrice() - 0.01);
         $conditions[] = (!$discounted || $this->helper->isExchangeAllowedForDiscounted($storeId))
             ? $this->condition('full_price', 'Áp dụng cho sản phẩm nguyên giá', 'pass', $discounted ? 'Cửa hàng hỗ trợ cả sản phẩm giảm giá.' : 'Sản phẩm được mua nguyên giá.')
             : $this->condition('full_price', 'Áp dụng cho sản phẩm nguyên giá', 'fail', 'Sản phẩm được mua với giá khuyến mãi.');
 
-        // 4. Once per line
+        // 3. Once per line
         $existing = $this->exchangeCollectionFactory->create()
             ->addFieldToFilter('order_item_id', (int)$item->getId())
             ->addFieldToFilter('status', ['neq' => Request::STATUS_REJECTED])
@@ -314,7 +324,6 @@ class ExchangeService
 
         $hasSizes = count($variant['sizes']) > 1;
         $eligible = $hasSizes && !array_filter($conditions, static fn ($c) => $c['status'] === 'fail');
-        $delivered = !empty($orderInfo['is_delivered']);
 
         return [
             'item_id'      => (int)$item->getId(),
@@ -327,18 +336,11 @@ class ExchangeService
             'sizes'        => $variant['sizes'],
             'methods'      => [
                 [
-                    'value'     => Request::METHOD_AT_DELIVERY,
-                    'label'     => Request::METHOD_LABELS[Request::METHOD_AT_DELIVERY],
-                    'hint'      => 'Nếu shipper hỗ trợ',
-                    'available' => !$delivered,
-                    'note'      => $delivered ? 'Bạn đã nhận hàng nên không thể đổi khi nhận.' : null,
-                ],
-                [
-                    'value'     => Request::METHOD_RETURN_SHIP,
-                    'label'     => Request::METHOD_LABELS[Request::METHOD_RETURN_SHIP],
-                    'hint'      => 'Qua đơn vị vận chuyển',
-                    'available' => true,
-                    'note'      => null,
+                    'value'     => Request::METHOD_BEFORE_PACKING,
+                    'label'     => Request::METHOD_LABELS[Request::METHOD_BEFORE_PACKING],
+                    'hint'      => 'Kho đóng gói size mới thay cho size cũ',
+                    'available' => !empty($orderInfo['is_editable']),
+                    'note'      => empty($orderInfo['is_editable']) ? (string)$orderInfo['edit_block_reason'] : null,
                 ],
             ],
             'conditions'   => $conditions,

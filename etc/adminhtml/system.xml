@@ -84,10 +84,10 @@
                     <can_be_empty>1</can_be_empty>
                     <comment>Order statuses meaning the parcel was delivered. Without one, a Complete order counts as delivered once its estimated date has passed.</comment>
                 </field>
-                <field id="exchange_days" translate="label comment" type="text" sortOrder="70" showInDefault="1" showInWebsite="1" showInStore="1">
-                    <label>Size Exchange Window (Days)</label>
-                    <comment>Days after the parcel is received during which a size exchange is accepted (default 7).</comment>
-                    <validate>validate-digits</validate>
+                <field id="editable_statuses" translate="label comment" type="multiselect" sortOrder="70" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Editable Statuses (Size Exchange / Order Info Change)</label>
+                    <source_model>Magento\Sales\Model\Config\Source\Order\Status</source_model>
+                    <comment>Only orders in these statuses, and not yet packed or shipped, can exchange a size or change the delivery address/note through the assistant (default: Pending).</comment>
                 </field>
                 <field id="exchange_discounted" translate="label comment" type="select" sortOrder="80" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>Allow Exchange for Discounted Items</label>

@@ -17,10 +17,14 @@ class Request extends AbstractModel
 {
     public const STATUS_CREATED   = 'created';
     public const STATUS_REVIEWING = 'reviewing';
+    /** Legacy: exchanges now happen before packing; returns after delivery go through support tickets. */
     public const STATUS_AWAITING  = 'awaiting_pickup';
     public const STATUS_COMPLETED = 'completed';
     public const STATUS_REJECTED  = 'rejected';
 
+    /** The only method offered now: the warehouse packs the new size instead. */
+    public const METHOD_BEFORE_PACKING = 'before_packing';
+    /** Legacy methods, kept so older requests still show a label. */
     public const METHOD_AT_DELIVERY = 'at_delivery';
     public const METHOD_RETURN_SHIP = 'return_ship';
 
@@ -33,6 +37,7 @@ class Request extends AbstractModel
     ];
 
     public const METHOD_LABELS = [
+        self::METHOD_BEFORE_PACKING => 'Đổi size trước khi đóng gói',
         self::METHOD_AT_DELIVERY => 'Đổi ngay khi nhận hàng',
         self::METHOD_RETURN_SHIP => 'Gửi trả và đổi size',
     ];

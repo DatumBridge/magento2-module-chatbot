@@ -11,11 +11,19 @@ use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
 
 /**
  * Public view of an exchange request, including its four-step timeline
- * (Đã tạo yêu cầu → Đang kiểm tra → Chờ nhận hàng → Đổi size thành công).
+ * (Đã tạo yêu cầu → Đang kiểm tra → Đổi size thành công).
+ * Size exchanges happen before packing, so there is no pickup step; requests
+ * left in the legacy "awaiting_pickup" status keep the old four-step timeline.
  */
 class RequestFormatter
 {
     private const FLOW = [
+        Request::STATUS_CREATED,
+        Request::STATUS_REVIEWING,
+        Request::STATUS_COMPLETED,
+    ];
+
+    private const LEGACY_FLOW = [
         Request::STATUS_CREATED,
         Request::STATUS_REVIEWING,
         Request::STATUS_AWAITING,
@@ -36,10 +44,13 @@ class RequestFormatter
     {
         $status = (string)$request->getData('status');
         $rejected = $status === Request::STATUS_REJECTED;
-        $reached = array_search($status, self::FLOW, true);
+        $flow = ($status === Request::STATUS_AWAITING || $request->getData('awaiting_at'))
+            ? self::LEGACY_FLOW
+            : self::FLOW;
+        $reached = array_search($status, $flow, true);
 
         $timeline = [];
-        foreach (self::FLOW as $i => $step) {
+        foreach ($flow as $i => $step) {
             $at = $request->getData(Request::STATUS_TIME_COLUMNS[$step]);
             if ($rejected) {
                 $state = $at ? 'done' : 'canceled';

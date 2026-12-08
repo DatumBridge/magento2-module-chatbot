@@ -27,7 +27,7 @@ class Data extends AbstractHelper
     public const XML_PATH_ETA_DAYS_AFTER_SHIP    = 'datumbridge_chatbot/order_support/eta_days_after_ship';
     public const XML_PATH_PACKING_STATUSES       = 'datumbridge_chatbot/order_support/packing_statuses';
     public const XML_PATH_DELIVERED_STATUSES     = 'datumbridge_chatbot/order_support/delivered_statuses';
-    public const XML_PATH_EXCHANGE_DAYS          = 'datumbridge_chatbot/order_support/exchange_days';
+    public const XML_PATH_EDITABLE_STATUSES      = 'datumbridge_chatbot/order_support/editable_statuses';
     public const XML_PATH_EXCHANGE_DISCOUNTED    = 'datumbridge_chatbot/order_support/exchange_discounted';
 
     public const COOKIE_NAME_CONVERSATION = 'weaver_conversation_id';
@@ -156,11 +156,15 @@ class Data extends AbstractHelper
         return $this->csvList(self::XML_PATH_DELIVERED_STATUSES, $storeId);
     }
 
-    /** Days after the parcel is received during which a size exchange is accepted. */
-    public function getExchangeDays($storeId = null): int
+    /**
+     * Order statuses in which the shopper may still exchange a size or change
+     * the delivery address/note (on top of "not packed, not shipped").
+     *
+     * @return string[]
+     */
+    public function getEditableStatuses($storeId = null): array
     {
-        $days = $this->scopeConfig->getValue(self::XML_PATH_EXCHANGE_DAYS, ScopeInterface::SCOPE_STORE, $storeId);
-        return is_numeric($days) && (int)$days > 0 ? (int)$days : 7;
+        return $this->csvList(self::XML_PATH_EDITABLE_STATUSES, $storeId) ?: ['pending'];
     }
 
     public function isExchangeAllowedForDiscounted($storeId = null): bool

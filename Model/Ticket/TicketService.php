@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace DatumBridge\Chatbot\Model\Ticket;
 
 use DatumBridge\Chatbot\Helper\Data as ChatbotHelper;
+use DatumBridge\Chatbot\Model\CaseLog\CaseLogger;
 use DatumBridge\Chatbot\Model\OrderLookup;
 use DatumBridge\Chatbot\Model\RateLimiter;
 use DatumBridge\Chatbot\Model\ResourceModel\Ticket as TicketResource;
@@ -16,13 +17,16 @@ use DatumBridge\Chatbot\Model\ResourceModel\TicketImage as TicketImageResource;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Filesystem;
 use Magento\Framework\UrlInterface;
-use Magento\Sales\Api\OrderStatusHistoryRepositoryInterface;
 use Magento\Sales\Model\Order;
 use Magento\Store\Model\StoreManagerInterface;
 
 /**
- * Complaints for a verified order: categories, creating the ticket, its
- * status, and photos uploaded by the chatbox with a per-ticket upload token.
+ * Support tickets for a verified order: complaints, and the requests staff
+ * handle by hand - returns and exchanges after delivery (one product line and
+ * a quantity each; a return needs product photos) and cancel requests (only
+ * before the order is shipped). Also the ticket status, and photos uploaded by
+ * the chatbox with a per-ticket upload token. Every ticket is written to the
+ * order case log.
  * Photos live in var/datumbridge/tickets/<ticket id>/ (not web-accessible);
  * staff open them from the admin ticket grid.
  */
@@ -49,7 +53,7 @@ class TicketService
     private TicketImageResource $imageResource;
     private TicketFormatter $formatter;
     private UploadToken $uploadToken;
-    private OrderStatusHistoryRepositoryInterface $historyRepository;
+    private CaseLogger $caseLogger;
     private StoreManagerInterface $storeManager;
     private Filesystem $filesystem;
     private RateLimiter $rateLimiter;
@@ -64,7 +68,7 @@ class TicketService
         TicketImageResource $imageResource,
         TicketFormatter $formatter,
         UploadToken $uploadToken,
-        OrderStatusHistoryRepositoryInterface $historyRepository,
+        CaseLogger $caseLogger,
         StoreManagerInterface $storeManager,
         Filesystem $filesystem,
         RateLimiter $rateLimiter
@@ -78,14 +82,16 @@ class TicketService
         $this->imageResource = $imageResource;
         $this->formatter = $formatter;
         $this->uploadToken = $uploadToken;
-        $this->historyRepository = $historyRepository;
+        $this->caseLogger = $caseLogger;
         $this->storeManager = $storeManager;
         $this->filesystem = $filesystem;
         $this->rateLimiter = $rateLimiter;
     }
 
     /**
-     * Categories and order lines the shopper can complain about.
+     * Categories (with whether each one is open for this order right now), the
+     * sample return reasons, and the order lines with the quantity that can
+     * still be returned or exchanged.
      *
      * @return array<string, mixed>
      */
@@ -96,46 +102,81 @@ class TicketService
             return $this->orderLookup->tokenError();
         }
         $info = $this->orderLookup->describe($order);
+        $returnable = $this->returnableQtys($order);
 
         $categories = [];
         foreach (Ticket::CATEGORIES as $value => [$label, $needsItem]) {
-            $categories[] = ['value' => $value, 'label' => $label, 'needs_item' => $needsItem];
+            $blocked = $this->categoryBlockReason($order, $info, $value, $returnable);
+            $isItemRequest = in_array($value, Ticket::ITEM_REQUEST_CATEGORIES, true);
+            $categories[] = [
+                'value'              => $value,
+                'label'              => $label,
+                'needs_item'         => $needsItem,
+                'available'          => $blocked === null,
+                'unavailable_reason' => $blocked,
+                'needs_qty'          => $isItemRequest,
+                'needs_reason'       => $value === Ticket::CATEGORY_RETURN,
+                'needs_size'         => $value === Ticket::CATEGORY_EXCHANGE,
+                'photos_required'    => $value === Ticket::CATEGORY_RETURN,
+            ];
+        }
+        $reasons = [];
+        foreach (Ticket::RETURN_REASONS as $value => $label) {
+            $reasons[] = ['value' => $value, 'label' => $label];
         }
         $items = [];
         foreach ((array)$info['items'] as $item) {
             $items[] = [
-                'item_id'   => $item['item_id'],
-                'name'      => $item['name'],
-                'sku'       => $item['sku'],
-                'size'      => $item['size'],
-                'color'     => $item['color'],
-                'image_url' => $item['image_url'],
+                'item_id'        => $item['item_id'],
+                'name'           => $item['name'],
+                'sku'            => $item['sku'],
+                'size'           => $item['size'],
+                'color'          => $item['color'],
+                'image_url'      => $item['image_url'],
+                'qty_ordered'    => $this->qty((float)$item['qty']),
+                'returnable_qty' => $this->qty($returnable[(int)$item['item_id']] ?? 0.0),
             ];
         }
         return [
-            'success'      => true,
-            'order_number' => (string)$order->getIncrementId(),
-            'categories'   => $categories,
-            'items'        => $items,
-            'tickets'      => $this->tickets((int)$order->getId()),
+            'success'        => true,
+            'order_number'   => (string)$order->getIncrementId(),
+            'categories'     => $categories,
+            'return_reasons' => $reasons,
+            'items'          => $items,
+            'tickets'        => $this->tickets((int)$order->getId()),
         ];
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function create(string $token, string $category, string $itemRef, string $description): array
-    {
+    public function create(
+        string $token,
+        string $category,
+        string $itemRef,
+        string $description,
+        $qty = null,
+        string $reason = '',
+        string $newSize = ''
+    ): array {
         $order = $this->orderLookup->loadByToken($token);
         if ($order === null) {
             return $this->orderLookup->tokenError();
         }
         if (!isset(Ticket::CATEGORIES[$category])) {
-            return $this->orderLookup->error(OrderLookup::ERR_INVALID_INPUT, 'Vui lòng chọn loại khiếu nại.');
+            return $this->orderLookup->error(OrderLookup::ERR_INVALID_INPUT, 'Vui lòng chọn loại yêu cầu.');
         }
+        $isItemRequest = in_array($category, Ticket::ITEM_REQUEST_CATEGORIES, true);
         $description = mb_substr(trim(strip_tags($description)), 0, self::DESCRIPTION_MAX);
-        if (mb_strlen($description) < 5) {
+        if (!$isItemRequest && $category !== Ticket::CATEGORY_CANCEL && mb_strlen($description) < 5) {
             return $this->orderLookup->error(OrderLookup::ERR_INVALID_INPUT, 'Vui lòng mô tả ngắn gọn vấn đề bạn gặp phải.');
+        }
+
+        $info = $this->orderLookup->describe($order);
+        $returnable = $isItemRequest ? $this->returnableQtys($order) : [];
+        $blocked = $this->categoryBlockReason($order, $info, $category, $returnable);
+        if ($blocked !== null) {
+            return $this->orderLookup->error(OrderLookup::ERR_NOT_ALLOWED, $blocked);
         }
 
         // Attach a product only when the category is about one, or the shopper named it.
@@ -144,9 +185,45 @@ class TicketService
             return $this->orderLookup->error(
                 OrderLookup::ERR_INVALID_INPUT,
                 count($order->getAllVisibleItems()) > 1
-                    ? 'Vui lòng cho biết sản phẩm nào trong đơn gặp vấn đề.'
+                    ? 'Vui lòng cho biết sản phẩm nào trong đơn cần hỗ trợ.'
                     : 'Không tìm thấy sản phẩm này trong đơn hàng.'
             );
+        }
+
+        $data = ['qty' => null, 'reason' => null, 'size_to' => null];
+        if ($isItemRequest) {
+            $max = $returnable[(int)$item->getId()] ?? 0.0;
+            $qty = ($qty === null || $qty === '') ? 1.0 : (float)$qty;
+            if ($max < 1) {
+                return $this->orderLookup->error(OrderLookup::ERR_NOT_ALLOWED, 'Sản phẩm này đã được yêu cầu hoàn trả/đổi hết số lượng.');
+            }
+            if ($qty < 1 || floor($qty) !== $qty || $qty > $max) {
+                return $this->orderLookup->error(
+                    OrderLookup::ERR_INVALID_INPUT,
+                    sprintf('Số lượng phải từ 1 đến %s.', $this->qty($max))
+                );
+            }
+            $reason = trim($reason);
+            if ($reason !== '' && !isset(Ticket::RETURN_REASONS[$reason])) {
+                return $this->orderLookup->error(OrderLookup::ERR_INVALID_INPUT, 'Lý do không hợp lệ. Vui lòng chọn một lý do trong danh sách.');
+            }
+            if ($category === Ticket::CATEGORY_RETURN && $reason === '') {
+                return $this->orderLookup->error(OrderLookup::ERR_INVALID_INPUT, 'Vui lòng chọn lý do hoàn trả.');
+            }
+            $newSize = mb_substr(trim(strip_tags($newSize)), 0, 64);
+            if ($category === Ticket::CATEGORY_EXCHANGE && $newSize === '') {
+                return $this->orderLookup->error(OrderLookup::ERR_INVALID_INPUT, 'Vui lòng cho biết size bạn muốn đổi sang.');
+            }
+            $data = [
+                'qty'     => $qty,
+                'reason'  => $reason !== '' ? $reason : null,
+                'size_to' => $category === Ticket::CATEGORY_EXCHANGE ? $newSize : null,
+            ];
+        }
+        if ($description === '') {
+            $description = $category === Ticket::CATEGORY_CANCEL
+                ? 'Khách yêu cầu hủy đơn hàng.'
+                : (string)Ticket::reasonLabel($data['reason'] ?? null);
         }
 
         $orderKey = 'order-' . $order->getId();
@@ -168,28 +245,155 @@ class TicketService
             'category'           => $category,
             'description'        => $description,
             'status'             => Ticket::STATUS_RECEIVED,
-        ]);
+        ] + $data);
         $this->ticketResource->save($ticket);
         $ticket->setData('ticket_number', 'TK' . str_pad((string)$ticket->getId(), 6, '0', STR_PAD_LEFT));
         $this->ticketResource->save($ticket);
         $this->ticketResource->load($ticket, $ticket->getId());
 
-        $history = $order->addCommentToStatusHistory(sprintf(
-            '[AI CSKH] Khiếu nại #%s (%s)%s: %s',
-            $ticket->getData('ticket_number'),
-            Ticket::categoryLabel($category),
-            $item ? ' – ' . $item->getName() : '',
-            $description
-        ), false, false);
-        $history->setIsCustomerNotified(false);
-        $this->historyRepository->save($history);
+        $number = (string)$ticket->getData('ticket_number');
+        $this->caseLogger->logCustomer($order, Ticket::caseType($category), CaseLogger::ACTION_CREATED, [
+            'source'        => CaseLogger::SOURCE_TICKET,
+            'case_id'       => (int)$ticket->getId(),
+            'case_number'   => $number,
+            'order_item_id' => $item ? (int)$item->getId() : null,
+            'to_status'     => Ticket::STATUS_RECEIVED,
+            'message'       => $this->createdComment($ticket, !empty($info['is_paid'])),
+            'payload'       => [
+                'category'    => $category,
+                'product'     => $ticket->getData('product_name'),
+                'sku'         => $ticket->getData('sku'),
+                'qty'         => $data['qty'],
+                'reason'      => $data['reason'],
+                'size_to'     => $data['size_to'],
+                'description' => $description,
+                'is_paid'     => !empty($info['is_paid']),
+            ],
+        ]);
 
-        return [
-            'success' => true,
-            'message' => sprintf('Đã tiếp nhận khiếu nại #%s.', $ticket->getData('ticket_number')),
-            'ticket'  => $this->formatter->format($ticket),
-            'upload'  => $this->uploadInfo($ticket),
+        $messages = [
+            Ticket::CATEGORY_RETURN   => 'Đã tạo yêu cầu hoàn trả #%s. Vui lòng gửi ảnh sản phẩm để hoàn tất yêu cầu.',
+            Ticket::CATEGORY_EXCHANGE => 'Đã tạo yêu cầu đổi hàng #%s. Nhân viên sẽ liên hệ để hướng dẫn đổi hàng.',
+            Ticket::CATEGORY_CANCEL   => 'Đã gửi yêu cầu hủy đơn #%s. Nhân viên sẽ xác nhận việc hủy đơn với bạn.',
         ];
+        return [
+            'success'         => true,
+            'message'         => sprintf($messages[$category] ?? 'Đã tiếp nhận khiếu nại #%s.', $number),
+            'ticket'          => $this->formatter->format($ticket),
+            'upload'          => $this->uploadInfo($ticket),
+            'photos_required' => $ticket->needsPhotos(),
+        ];
+    }
+
+    /**
+     * Why this category cannot be opened for the order now, or null when it can.
+     *
+     * @param array<string, mixed> $info OrderLookup::describe()
+     * @param array<int, float> $returnable
+     */
+    private function categoryBlockReason(Order $order, array $info, string $category, array $returnable): ?string
+    {
+        if (in_array($category, Ticket::ITEM_REQUEST_CATEGORIES, true)) {
+            if (!empty($info['is_canceled'])) {
+                return 'Đơn hàng đã hủy/đóng.';
+            }
+            if (empty($info['is_delivered'])) {
+                return $category === Ticket::CATEGORY_RETURN
+                    ? 'Chỉ có thể hoàn trả sau khi bạn đã nhận hàng.'
+                    : 'Chỉ có thể đổi hàng sau khi bạn đã nhận hàng. Nếu đơn chưa đóng gói, bạn có thể đổi size trực tiếp.';
+            }
+            if (!array_filter($returnable, static fn ($q) => $q >= 1)) {
+                return 'Các sản phẩm trong đơn đã được yêu cầu hoàn trả/đổi hết.';
+            }
+            return null;
+        }
+        if ($category === Ticket::CATEGORY_CANCEL) {
+            if (empty($info['can_cancel'])) {
+                return (string)($info['cancel_block_reason'] ?: 'Đơn hàng hiện không thể hủy.');
+            }
+            $open = $this->ticketCollectionFactory->create()
+                ->addFieldToFilter('order_id', (int)$order->getId())
+                ->addFieldToFilter('category', Ticket::CATEGORY_CANCEL)
+                ->addFieldToFilter('status', ['neq' => Ticket::STATUS_RESOLVED])
+                ->getFirstItem();
+            if ($open->getId()) {
+                return sprintf('Đơn hàng đã có yêu cầu hủy #%s đang được xử lý.', $open->getData('ticket_number'));
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Quantity of each order line that can still be returned or exchanged:
+     * ordered - refunded - already in return/exchange tickets.
+     *
+     * @return array<int, float> order item ID => quantity
+     */
+    private function returnableQtys(Order $order): array
+    {
+        $taken = [];
+        $tickets = $this->ticketCollectionFactory->create()
+            ->addFieldToFilter('order_id', (int)$order->getId())
+            ->addFieldToFilter('category', ['in' => Ticket::ITEM_REQUEST_CATEGORIES]);
+        foreach ($tickets as $ticket) {
+            $id = (int)$ticket->getData('order_item_id');
+            $taken[$id] = ($taken[$id] ?? 0.0) + (float)($ticket->getData('qty') ?: 1);
+        }
+        $qtys = [];
+        foreach ($order->getAllVisibleItems() as $item) {
+            $id = (int)$item->getId();
+            $qtys[$id] = max(0.0, (float)$item->getQtyOrdered() - (float)$item->getQtyRefunded() - ($taken[$id] ?? 0.0));
+        }
+        return $qtys;
+    }
+
+    private function createdComment(Ticket $ticket, bool $isPaid): string
+    {
+        $number = (string)$ticket->getData('ticket_number');
+        $product = (string)$ticket->getData('product_name');
+        $qty = $this->qty((float)$ticket->getData('qty'));
+        $reason = Ticket::reasonLabel($ticket->getData('reason'));
+        $description = (string)$ticket->getData('description');
+        return trim($this->commentFor($ticket, $number, $product, $qty, $reason, $description, $isPaid));
+    }
+
+    private function commentFor(Ticket $ticket, string $number, string $product, $qty, ?string $reason, string $description, bool $isPaid): string
+    {
+        switch ($ticket->getData('category')) {
+            case Ticket::CATEGORY_RETURN:
+                return sprintf('[AI CSKH] Yêu cầu hoàn trả #%s: %s x%s. Lý do: %s. %s', $number, $product, $qty, $reason, $description);
+            case Ticket::CATEGORY_EXCHANGE:
+                return sprintf(
+                    '[AI CSKH] Yêu cầu đổi hàng sau khi nhận #%s: %s x%s, đổi sang size %s.%s %s',
+                    $number,
+                    $product,
+                    $qty,
+                    $ticket->getData('size_to'),
+                    $reason ? ' Lý do: ' . $reason . '.' : '',
+                    $description
+                );
+            case Ticket::CATEGORY_CANCEL:
+                return sprintf(
+                    '[AI CSKH] Yêu cầu hủy đơn #%s%s: %s',
+                    $number,
+                    $isPaid ? ' (đơn đã thanh toán, cần hoàn tiền)' : '',
+                    $description
+                );
+            default:
+                return sprintf(
+                    '[AI CSKH] Khiếu nại #%s (%s)%s: %s',
+                    $number,
+                    Ticket::categoryLabel((string)$ticket->getData('category')),
+                    $product !== '' ? ' – ' . $product : '',
+                    $description
+                );
+        }
+    }
+
+    /** 2.0 -> 2, 1.5 -> 1.5 */
+    private function qty(float $qty)
+    {
+        return floor($qty) === $qty ? (int)$qty : $qty;
     }
 
     /**
@@ -297,6 +501,7 @@ class TicketService
             'rejected'      => $rejected,
             'image_count'   => (int)$ticket->getData('image_count'),
             'remaining'     => Ticket::MAX_IMAGES - (int)$ticket->getData('image_count'),
+            'photos_required' => $ticket->needsPhotos(),
         ];
     }
 

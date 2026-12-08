@@ -237,6 +237,11 @@ class OrderLookup
             'estimated_delivery' => $progress['estimated_delivery'],
             'can_change_address' => $progress['can_change_address'],
             'change_address_reason' => $progress['change_address_reason'],
+            'is_editable'        => $progress['is_editable'],
+            'is_paid'            => $progress['is_paid'],
+            'can_cancel'         => $progress['can_cancel'],
+            'cancel_block_reason' => $progress['cancel_block_reason'],
+            'edit_block_reason'  => $progress['edit_block_reason'],
             'is_canceled'        => $progress['is_canceled'],
             'is_shipped'         => $progress['is_shipped'],
             'is_delivered'       => $progress['is_delivered'],
@@ -357,7 +362,10 @@ class OrderLookup
             ];
         }
 
-        [$canChange, $reason] = $this->addressChangePolicy($order, $isPacked, $isCanceled);
+        [$isEditable, $editReason] = $this->editPolicy($order, $isPacked, $isCanceled);
+        [$canChange, $reason] = $order->getIsVirtual()
+            ? [false, 'Đơn hàng không cần giao hàng.']
+            : [$isEditable, $editReason];
 
         $statusLabel = self::STATUS_LABELS[$status] ?? (string)$order->getStatusLabel();
         if (!$isCanceled) {
@@ -370,6 +378,12 @@ class OrderLookup
             'estimated_delivery'    => ($isCanceled || $isDelivered || !$eta) ? null : $this->formatYmd($eta, 'd/m/Y'),
             'can_change_address'    => $canChange,
             'change_address_reason' => $reason,
+            'is_editable'           => $isEditable,
+            'is_paid'               => $this->isPaid($order),
+            // Cancel requests are accepted until the parcel leaves the warehouse.
+            'can_cancel'            => !$isCanceled && !$isShipped,
+            'cancel_block_reason'   => $isCanceled ? 'Đơn hàng đã hủy/đóng.' : ($isShipped ? 'Đơn hàng đã được giao cho đơn vị vận chuyển nên không thể hủy.' : null),
+            'edit_block_reason'     => $editReason,
             'is_canceled'           => $isCanceled,
             'status_label'          => $statusLabel,
             'is_shipped'            => $isShipped,
@@ -380,25 +394,34 @@ class OrderLookup
     }
 
     /**
-     * Shoppers may change the delivery address only before the warehouse starts packing.
+     * Whether the shopper may still change the order (exchange a size, change
+     * the delivery address or note): only while the order is in one of the
+     * "editable" statuses (default: pending), is not paid yet, and the
+     * warehouse has not started packing it. A paid order can only be canceled.
      *
      * @return array{0: bool, 1: ?string}
      */
-    private function addressChangePolicy(Order $order, bool $isPacked, bool $isCanceled): array
+    private function editPolicy(Order $order, bool $isPacked, bool $isCanceled): array
     {
         if ($isCanceled) {
             return [false, 'Đơn hàng đã hủy/đóng.'];
         }
-        if ($order->getIsVirtual()) {
-            return [false, 'Đơn hàng không cần giao hàng.'];
-        }
         if ($isPacked) {
-            return [false, 'Đơn hàng đã được đóng gói nên không thể đổi địa chỉ.'];
+            return [false, 'Đơn hàng đã được đóng gói nên không thể thay đổi.'];
         }
-        if (!in_array($order->getState(), [Order::STATE_NEW, Order::STATE_PENDING_PAYMENT, Order::STATE_PROCESSING], true)) {
-            return [false, 'Trạng thái đơn hàng hiện tại không cho phép đổi địa chỉ.'];
+        if ($this->isPaid($order)) {
+            return [false, 'Đơn hàng đã thanh toán nên không thể đổi size hay đổi thông tin giao hàng, chỉ có thể yêu cầu hủy đơn.'];
+        }
+        if (!in_array((string)$order->getStatus(), $this->helper->getEditableStatuses((int)$order->getStoreId()), true)) {
+            return [false, 'Chỉ đơn hàng đang chờ xử lý (chưa đóng gói) mới được thay đổi.'];
         }
         return [true, null];
+    }
+
+    /** Paid online (captured) or invoiced: such an order can only be canceled, not changed. */
+    private function isPaid(Order $order): bool
+    {
+        return (float)$order->getTotalPaid() > 0.0001 || $order->hasInvoices();
     }
 
     private function exchanges(int $orderId): array

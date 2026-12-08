@@ -22,7 +22,7 @@
                 <eta_days_after_ship>3</eta_days_after_ship>
                 <packing_statuses></packing_statuses>
                 <delivered_statuses></delivered_statuses>
-                <exchange_days>7</exchange_days>
+                <editable_statuses>pending</editable_statuses>
                 <exchange_discounted>0</exchange_discounted>
             </order_support>
         </datumbridge_chatbot>

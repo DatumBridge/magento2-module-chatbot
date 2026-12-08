@@ -54,20 +54,13 @@
                             </url>
                         </action>
                         <action name="1">
-                            <type>awaiting_pickup</type>
-                            <label translate="true">Chờ nhận hàng</label>
-                            <url path="datumbridge/exchange/massStatus">
-                                <param name="status">awaiting_pickup</param>
-                            </url>
-                        </action>
-                        <action name="2">
                             <type>completed</type>
                             <label translate="true">Đổi size thành công</label>
                             <url path="datumbridge/exchange/massStatus">
                                 <param name="status">completed</param>
                             </url>
                         </action>
-                        <action name="3">
+                        <action name="2">
                             <type>rejected</type>
                             <label translate="true">Từ chối</label>
                             <url path="datumbridge/exchange/massStatus">

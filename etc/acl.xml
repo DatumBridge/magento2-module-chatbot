@@ -15,7 +15,8 @@
                             <resource id="DatumBridge_Chatbot::exchange_update" title="Update Exchange Status" translate="title" sortOrder="10"/>
                         </resource>
                         <resource id="DatumBridge_Chatbot::ticket" title="AI Support Tickets" translate="title" sortOrder="61">
-                            <resource id="DatumBridge_Chatbot::ticket_update" title="Update Ticket Status" translate="title" sortOrder="10"/>
+                            <resource id="DatumBridge_Chatbot::ticket_view" title="View Ticket Details" translate="title" sortOrder="5"/>
+                            <resource id="DatumBridge_Chatbot::ticket_update" title="Edit Ticket (status, category, internal note)" translate="title" sortOrder="10"/>
                         </resource>
                     </resource>
                 </resource>
