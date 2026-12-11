@@ -48,11 +48,15 @@
             "description": true,
             "status": true,
             "image_count": true,
+            "admin_note": true,
             "created_at": true,
             "updated_at": true,
             "processing_at": true,
             "awaiting_at": true,
-            "resolved_at": true
+            "resolved_at": true,
+            "qty": true,
+            "reason": true,
+            "size_to": true
         },
         "index": {
             "DATUMBRIDGE_SUPPORT_TICKET_ORDER_ID": true,
@@ -80,6 +84,38 @@
         "constraint": {
             "PRIMARY": true,
             "FK_8EFF7887F95C08590191618CB8C350BC": true
+        }
+    },
+    "datumbridge_order_case_log": {
+        "column": {
+            "entity_id": true,
+            "order_id": true,
+            "order_increment_id": true,
+            "case_type": true,
+            "case_id": true,
+            "case_number": true,
+            "order_item_id": true,
+            "action": true,
+            "from_status": true,
+            "to_status": true,
+            "actor_type": true,
+            "actor_id": true,
+            "actor_name": true,
+            "message": true,
+            "payload": true,
+            "created_at": true,
+            "source": true
+        },
+        "index": {
+            "DATUMBRIDGE_ORDER_CASE_LOG_ORDER_ID": true,
+            "DATUMBRIDGE_ORDER_CASE_LOG_CASE_TYPE_CASE_ID": true,
+            "DATUMBRIDGE_ORDER_CASE_LOG_CREATED_AT": true,
+            "DATUMBRIDGE_ORDER_CASE_LOG_SOURCE_CASE_ID": true,
+            "DATUMBRIDGE_ORDER_CASE_LOG_CASE_TYPE": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "DATUMBRIDGE_ORDER_CASE_LOG_ORDER_ID_SALES_ORDER_ENTITY_ID": true
         }
     }
 }

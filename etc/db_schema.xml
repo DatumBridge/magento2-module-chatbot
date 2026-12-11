@@ -19,7 +19,7 @@
         <column xsi:type="varchar" name="size_from" length="64" nullable="true" comment="Ordered size"/>
         <column xsi:type="varchar" name="sku_to" length="64" nullable="true" comment="Requested variant SKU"/>
         <column xsi:type="varchar" name="size_to" length="64" nullable="true" comment="Requested size"/>
-        <column xsi:type="varchar" name="method" length="32" nullable="false" comment="at_delivery or return_ship"/>
+        <column xsi:type="varchar" name="method" length="32" nullable="false" comment="before_packing (legacy: at_delivery, return_ship)"/>
         <column xsi:type="varchar" name="status" length="32" nullable="false" default="created" comment="created, reviewing, awaiting_pickup, completed, rejected"/>
         <column xsi:type="text" name="note" nullable="true" comment="Shopper note"/>
         <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP" comment="Created at"/>
@@ -56,10 +56,14 @@
         <column xsi:type="int" name="order_item_id" unsigned="true" nullable="true" comment="Order item concerned, if any"/>
         <column xsi:type="varchar" name="product_name" length="255" nullable="true" comment="Product name"/>
         <column xsi:type="varchar" name="sku" length="64" nullable="true" comment="Variant SKU"/>
-        <column xsi:type="varchar" name="category" length="32" nullable="false" comment="defective, missing_item, late_delivery, wrong_item, refund, other"/>
+        <column xsi:type="varchar" name="category" length="32" nullable="false" comment="defective, missing_item, late_delivery, wrong_item, refund, other, return, exchange, cancel"/>
+        <column xsi:type="decimal" name="qty" scale="4" precision="12" unsigned="true" nullable="true" comment="Quantity to return/exchange (return and exchange tickets)"/>
+        <column xsi:type="varchar" name="reason" length="32" nullable="true" comment="Return/exchange reason code"/>
+        <column xsi:type="varchar" name="size_to" length="64" nullable="true" comment="Requested new size (exchange tickets)"/>
         <column xsi:type="text" name="description" nullable="true" comment="Shopper description"/>
         <column xsi:type="varchar" name="status" length="32" nullable="false" default="received" comment="received, processing, awaiting_customer, resolved"/>
         <column xsi:type="smallint" name="image_count" unsigned="true" nullable="false" default="0" comment="Uploaded images"/>
+        <column xsi:type="text" name="admin_note" nullable="true" comment="Internal staff note (not shown to the shopper)"/>
         <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP" comment="Created at"/>
         <column xsi:type="timestamp" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP" comment="Updated at"/>
         <column xsi:type="timestamp" name="processing_at" nullable="true" comment="Moved to processing"/>
@@ -97,6 +101,44 @@
                     referenceTable="datumbridge_support_ticket" referenceColumn="entity_id" onDelete="CASCADE"/>
         <index referenceId="DATUMBRIDGE_SUPPORT_TICKET_IMAGE_TICKET_ID" indexType="btree">
             <column name="ticket_id"/>
+        </index>
+    </table>
+    <table name="datumbridge_order_case_log" resource="sales" engine="innodb" comment="Append-only log of size exchanges, returns and order changes made through the AI assistant or by staff">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="true" comment="Entity ID"/>
+        <column xsi:type="int" name="order_id" unsigned="true" nullable="false" comment="Sales order ID"/>
+        <column xsi:type="varchar" name="order_increment_id" length="50" nullable="false" comment="Order number"/>
+        <column xsi:type="varchar" name="case_type" length="32" nullable="false" comment="exchange, return, cancel, complaint, order_update"/>
+        <column xsi:type="int" name="case_id" unsigned="true" nullable="true" comment="Exchange/return request ID"/>
+        <column xsi:type="varchar" name="source" length="32" nullable="true" comment="Record case_id points to: exchange_request or ticket"/>
+        <column xsi:type="varchar" name="case_number" length="32" nullable="true" comment="Public request number, e.g. EX000001 or TK000001"/>
+        <column xsi:type="int" name="order_item_id" unsigned="true" nullable="true" comment="Order item concerned, if any"/>
+        <column xsi:type="varchar" name="action" length="32" nullable="false" comment="created, status_changed, address_changed, note_added"/>
+        <column xsi:type="varchar" name="from_status" length="32" nullable="true" comment="Status before"/>
+        <column xsi:type="varchar" name="to_status" length="32" nullable="true" comment="Status after"/>
+        <column xsi:type="varchar" name="actor_type" length="16" nullable="false" default="system" comment="customer_ai, admin, system"/>
+        <column xsi:type="int" name="actor_id" unsigned="true" nullable="true" comment="Admin user ID"/>
+        <column xsi:type="varchar" name="actor_name" length="255" nullable="true" comment="Admin username"/>
+        <column xsi:type="text" name="message" nullable="true" comment="Human-readable summary"/>
+        <column xsi:type="text" name="payload" nullable="true" comment="Details as JSON"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP" comment="Logged at"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="DATUMBRIDGE_ORDER_CASE_LOG_ORDER_ID_SALES_ORDER_ENTITY_ID"
+                    table="datumbridge_order_case_log" column="order_id"
+                    referenceTable="sales_order" referenceColumn="entity_id" onDelete="CASCADE"/>
+        <index referenceId="DATUMBRIDGE_ORDER_CASE_LOG_ORDER_ID" indexType="btree">
+            <column name="order_id"/>
+        </index>
+        <index referenceId="DATUMBRIDGE_ORDER_CASE_LOG_SOURCE_CASE_ID" indexType="btree">
+            <column name="source"/>
+            <column name="case_id"/>
+        </index>
+        <index referenceId="DATUMBRIDGE_ORDER_CASE_LOG_CASE_TYPE" indexType="btree">
+            <column name="case_type"/>
+        </index>
+        <index referenceId="DATUMBRIDGE_ORDER_CASE_LOG_CREATED_AT" indexType="btree">
+            <column name="created_at"/>
         </index>
     </table>
 </schema>

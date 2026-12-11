@@ -1,0 +1,202 @@
+<?php
+/**
+ * Copyright © DatumBridge. All rights reserved.
+ * See LICENSE.txt for license details.
+ */
+/** @var \DatumBridge\Chatbot\Block\Adminhtml\Ticket\View $block */
+/** @var \Magento\Framework\Escaper $escaper */
+$ticket = $block->getTicket();
+$canEdit = $block->canEdit();
+$orderUrl = $block->getOrderUrl();
+$images = $block->getImages();
+?>
+<style>
+    .dbt-view { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 3rem; }
+    .dbt-view .admin__table-secondary th { width: 30%; }
+    .dbt-description { white-space: pre-wrap; background: #f8f8f8; border: 1px solid #e3e3e3; padding: 1.5rem; }
+    .dbt-photos { display: flex; flex-wrap: wrap; gap: 1rem; }
+    .dbt-photos a { display: block; width: 140px; text-align: center; font-size: 1.2rem; word-break: break-all; }
+    .dbt-photos img { width: 140px; height: 140px; object-fit: cover; border: 1px solid #ccc; display: block; margin-bottom: .4rem; }
+    .dbt-timeline li { margin-bottom: .6rem; }
+    .dbt-timeline .pending { color: #999; }
+    .dbt-form .admin__field { margin-bottom: 2rem; }
+    .dbt-form select, .dbt-form textarea { width: 100%; }
+    @media (max-width: 1024px) { .dbt-view { grid-template-columns: 1fr; } }
+</style>
+
+<div class="page-actions" style="margin-bottom: 2rem;">
+    <a class="action-default back" href="<?= $escaper->escapeUrl($block->getBackUrl()) ?>">
+        <?= $escaper->escapeHtml(__('Back')) ?>
+    </a>
+</div>
+
+<div class="dbt-view">
+    <div>
+        <section class="admin__page-section">
+            <div class="admin__page-section-title">
+                <span class="title"><?= $escaper->escapeHtml(__('Ticket Information')) ?></span>
+            </div>
+            <table class="admin__table-secondary">
+                <tbody>
+                <tr>
+                    <th><?= $escaper->escapeHtml(__('Ticket #')) ?></th>
+                    <td><strong><?= $escaper->escapeHtml($ticket->getData('ticket_number')) ?></strong></td>
+                </tr>
+                <tr>
+                    <th><?= $escaper->escapeHtml(__('Order #')) ?></th>
+                    <td>
+                        <?php if ($orderUrl): ?>
+                            <a href="<?= $escaper->escapeUrl($orderUrl) ?>" target="_blank" rel="noopener">
+                                <?= $escaper->escapeHtml($ticket->getData('order_increment_id')) ?>
+                            </a>
+                        <?php else: ?>
+                            <?= $escaper->escapeHtml($ticket->getData('order_increment_id')) ?>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+                <tr>
+                    <th><?= $escaper->escapeHtml(__('Category')) ?></th>
+                    <td><?= $escaper->escapeHtml($block->getCategoryLabel()) ?></td>
+                </tr>
+                <tr>
+                    <th><?= $escaper->escapeHtml(__('Status')) ?></th>
+                    <td><?= $escaper->escapeHtml($block->getStatusLabel()) ?></td>
+                </tr>
+                <tr>
+                    <th><?= $escaper->escapeHtml(__('Product')) ?></th>
+                    <td><?= $escaper->escapeHtml($ticket->getData('product_name') ?: '—') ?></td>
+                </tr>
+                <tr>
+                    <th><?= $escaper->escapeHtml(__('SKU')) ?></th>
+                    <td><?= $escaper->escapeHtml($ticket->getData('sku') ?: '—') ?></td>
+                </tr>
+                <?php if ($ticket->getData('qty') !== null): ?>
+                    <tr>
+                        <th><?= $escaper->escapeHtml(__('Qty')) ?></th>
+                        <td><?= $escaper->escapeHtml((float)$ticket->getData('qty')) ?></td>
+                    </tr>
+                <?php endif; ?>
+                <?php if ($ticket->getData('reason')): ?>
+                    <tr>
+                        <th><?= $escaper->escapeHtml(__('Reason')) ?></th>
+                        <td><?= $escaper->escapeHtml($block->getReasonLabel()) ?></td>
+                    </tr>
+                <?php endif; ?>
+                <?php if ($ticket->getData('size_to')): ?>
+                    <tr>
+                        <th><?= $escaper->escapeHtml(__('New Size')) ?></th>
+                        <td><strong><?= $escaper->escapeHtml($ticket->getData('size_to')) ?></strong></td>
+                    </tr>
+                <?php endif; ?>
+                <tr>
+                    <th><?= $escaper->escapeHtml(__('Created')) ?></th>
+                    <td><?= $escaper->escapeHtml($block->formatTicketTime($ticket->getData('created_at'))) ?></td>
+                </tr>
+                <tr>
+                    <th><?= $escaper->escapeHtml(__('Updated')) ?></th>
+                    <td><?= $escaper->escapeHtml($block->formatTicketTime($ticket->getData('updated_at'))) ?></td>
+                </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section class="admin__page-section">
+            <div class="admin__page-section-title">
+                <span class="title"><?= $escaper->escapeHtml(__('Customer Description')) ?></span>
+            </div>
+            <div class="dbt-description"><?= $escaper->escapeHtml($ticket->getData('description') ?: '—') ?></div>
+        </section>
+
+        <section class="admin__page-section">
+            <div class="admin__page-section-title">
+                <span class="title"><?= $escaper->escapeHtml(__('Photos (%1)', count($images))) ?></span>
+            </div>
+            <?php if ($images): ?>
+                <div class="dbt-photos">
+                    <?php foreach ($images as $image): ?>
+                        <a href="<?= $escaper->escapeUrl($image['url']) ?>" target="_blank" rel="noopener"
+                           title="<?= $escaper->escapeHtmlAttr($image['name']) ?>">
+                            <img src="<?= $escaper->escapeUrl($image['url']) ?>"
+                                 alt="<?= $escaper->escapeHtmlAttr($image['name']) ?>" loading="lazy"/>
+                            <?= $escaper->escapeHtml($image['name']) ?>
+                            (<?= $escaper->escapeHtml(number_format($image['size'] / 1024, 0)) ?> KB)
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            <?php elseif ($ticket->needsPhotos()): ?>
+                <div class="message message-warning">
+                    <?= $escaper->escapeHtml(__('Return request: waiting for the customer to upload product photos.')) ?>
+                </div>
+            <?php else: ?>
+                <p><?= $escaper->escapeHtml(__('The customer has not uploaded any photos.')) ?></p>
+            <?php endif; ?>
+        </section>
+    </div>
+
+    <div>
+        <section class="admin__page-section">
+            <div class="admin__page-section-title">
+                <span class="title"><?= $escaper->escapeHtml(__('Status History')) ?></span>
+            </div>
+            <ul class="dbt-timeline">
+                <?php foreach ($block->getTimeline() as $step): ?>
+                    <li class="<?= $step['time'] ? '' : 'pending' ?>">
+                        <strong><?= $escaper->escapeHtml($step['label']) ?></strong>:
+                        <?= $escaper->escapeHtml($step['time'] ?? '—') ?>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
+
+        <section class="admin__page-section">
+            <div class="admin__page-section-title">
+                <span class="title"><?= $escaper->escapeHtml($canEdit ? __('Edit Ticket') : __('Internal Note')) ?></span>
+            </div>
+            <?php if ($canEdit): ?>
+                <form class="dbt-form" method="post" action="<?= $escaper->escapeUrl($block->getSaveUrl()) ?>">
+                    <?= $block->getBlockHtml('formkey') ?>
+                    <div class="admin__field">
+                        <label class="admin__field-label" for="dbt-status">
+                            <span><?= $escaper->escapeHtml(__('Status')) ?></span>
+                        </label>
+                        <select id="dbt-status" name="status" class="admin__control-select">
+                            <?php foreach ($block->getStatusOptions() as $value => $label): ?>
+                                <option value="<?= $escaper->escapeHtmlAttr($value) ?>"
+                                    <?= $value === $ticket->getData('status') ? 'selected' : '' ?>>
+                                    <?= $escaper->escapeHtml($label) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="admin__field">
+                        <label class="admin__field-label" for="dbt-category">
+                            <span><?= $escaper->escapeHtml(__('Category')) ?></span>
+                        </label>
+                        <select id="dbt-category" name="category" class="admin__control-select">
+                            <?php foreach ($block->getCategoryOptions() as $value => $label): ?>
+                                <option value="<?= $escaper->escapeHtmlAttr($value) ?>"
+                                    <?= $value === $ticket->getData('category') ? 'selected' : '' ?>>
+                                    <?= $escaper->escapeHtml($label) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="admin__field">
+                        <label class="admin__field-label" for="dbt-note">
+                            <span><?= $escaper->escapeHtml(__('Internal Note')) ?></span>
+                        </label>
+                        <textarea id="dbt-note" name="admin_note" rows="6" maxlength="5000"
+                                  class="admin__control-textarea"
+                                  placeholder="<?= $escaper->escapeHtmlAttr(__('Only staff can see this note.')) ?>"
+                        ><?= $escaper->escapeHtml((string)$ticket->getData('admin_note')) ?></textarea>
+                    </div>
+                    <button type="submit" class="action-primary">
+                        <span><?= $escaper->escapeHtml(__('Save Ticket')) ?></span>
+                    </button>
+                </form>
+            <?php else: ?>
+                <div class="dbt-description"><?= $escaper->escapeHtml($ticket->getData('admin_note') ?: '—') ?></div>
+            <?php endif; ?>
+        </section>
+    </div>
+</div>

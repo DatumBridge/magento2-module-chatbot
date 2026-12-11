@@ -17,6 +17,10 @@ use Magento\Framework\Controller\Result\JsonFactory;
  * POST /weaver/ticket/create
  * Body: {"order_access_token": "dbo1...", "category": "defective", "item": "SKU (optional)",
  *        "description": "Áo bị bung chỉ ở tay"}
+ * Return / exchange after delivery: category "return" or "exchange", plus
+ *        "item", "qty" (default 1), "reason" (code from ticket/options; required
+ *        for return) and "new_size" (required for exchange).
+ * Cancel request (only before shipping): category "cancel", description optional.
  */
 class Create extends AbstractJsonPost
 {
@@ -38,7 +42,10 @@ class Create extends AbstractJsonPost
             (string)($body['order_access_token'] ?? ''),
             (string)($body['category'] ?? ''),
             (string)($body['item'] ?? ''),
-            (string)($body['description'] ?? '')
+            (string)($body['description'] ?? ''),
+            $body['qty'] ?? null,
+            (string)($body['reason'] ?? ''),
+            (string)($body['new_size'] ?? '')
         );
     }
 }

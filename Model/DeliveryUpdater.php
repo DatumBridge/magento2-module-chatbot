@@ -7,9 +7,9 @@ declare(strict_types=1);
 
 namespace DatumBridge\Chatbot\Model;
 
+use DatumBridge\Chatbot\Model\CaseLog\CaseLogger;
 use Magento\Framework\Event\ManagerInterface as EventManager;
 use Magento\Sales\Api\OrderAddressRepositoryInterface;
-use Magento\Sales\Api\OrderStatusHistoryRepositoryInterface;
 use Magento\Sales\Model\Order;
 
 /**
@@ -26,20 +26,20 @@ class DeliveryUpdater
 
     private OrderLookup $orderLookup;
     private OrderAddressRepositoryInterface $addressRepository;
-    private OrderStatusHistoryRepositoryInterface $historyRepository;
+    private CaseLogger $caseLogger;
     private RateLimiter $rateLimiter;
     private EventManager $eventManager;
 
     public function __construct(
         OrderLookup $orderLookup,
         OrderAddressRepositoryInterface $addressRepository,
-        OrderStatusHistoryRepositoryInterface $historyRepository,
+        CaseLogger $caseLogger,
         RateLimiter $rateLimiter,
         EventManager $eventManager
     ) {
         $this->orderLookup = $orderLookup;
         $this->addressRepository = $addressRepository;
-        $this->historyRepository = $historyRepository;
+        $this->caseLogger = $caseLogger;
         $this->rateLimiter = $rateLimiter;
         $this->eventManager = $eventManager;
     }
@@ -65,19 +65,22 @@ class DeliveryUpdater
             return $this->orderLookup->error(OrderLookup::ERR_INVALID_INPUT, 'Vui lòng cho biết địa chỉ mới hoặc ghi chú giao hàng.');
         }
 
+        // Order info (address and delivery note) can only change while the order
+        // is pending and not packed yet.
+        $info = $this->orderLookup->describe($order);
+        if (empty($info['can_change_address'])) {
+            return $this->orderLookup->error(
+                OrderLookup::ERR_NOT_ALLOWED,
+                (string)($info['change_address_reason'] ?: 'Đơn hàng hiện không thể thay đổi thông tin giao hàng.')
+            );
+        }
+
         $changes = [];
         if ($changeAddress) {
             if (mb_strlen($street) < 5 || $district === '' || $province === '') {
                 return $this->orderLookup->error(
                     OrderLookup::ERR_INVALID_INPUT,
                     'Địa chỉ mới cần đủ số nhà/đường, quận/huyện và tỉnh/thành phố.'
-                );
-            }
-            $info = $this->orderLookup->describe($order);
-            if (empty($info['can_change_address'])) {
-                return $this->orderLookup->error(
-                    OrderLookup::ERR_NOT_ALLOWED,
-                    (string)($info['change_address_reason'] ?: 'Đơn hàng hiện không thể đổi địa chỉ giao hàng.')
                 );
             }
             $orderKey = 'order-' . $order->getId();
@@ -100,12 +103,19 @@ class DeliveryUpdater
             $this->rateLimiter->hit('address_change', $orderKey, self::ADDRESS_CHANGE_WINDOW);
 
             $new = $this->format([$street], $district, $province);
-            $this->addHistory($order, sprintf('[AI CSKH] Khách đổi địa chỉ giao hàng: "%s" → "%s"', $old, $new), false);
+            $this->caseLogger->logCustomer($order, CaseLogger::TYPE_ORDER_UPDATE, CaseLogger::ACTION_ADDRESS_CHANGED, [
+                'message' => sprintf('[AI CSKH] Khách đổi địa chỉ giao hàng: "%s" → "%s"', $old, $new),
+                'payload' => ['old_address' => $old, 'new_address' => $new],
+            ]);
             $changes[] = 'address';
         }
 
         if ($note !== '') {
-            $this->addHistory($order, '[AI CSKH] Ghi chú giao hàng của khách: ' . $note, true);
+            $this->caseLogger->logCustomer($order, CaseLogger::TYPE_ORDER_UPDATE, CaseLogger::ACTION_NOTE_ADDED, [
+                'message'          => '[AI CSKH] Ghi chú giao hàng của khách: ' . $note,
+                'payload'          => ['note' => $note],
+                'visible_on_front' => true,
+            ]);
             $changes[] = 'note';
         }
 
@@ -115,13 +125,6 @@ class DeliveryUpdater
             'message'  => $changeAddress ? 'Đã cập nhật địa chỉ giao hàng.' : 'Đã ghi nhận ghi chú giao hàng.',
             'order'    => $this->orderLookup->describe($order),
         ];
-    }
-
-    private function addHistory(Order $order, string $comment, bool $visibleOnFront): void
-    {
-        $history = $order->addCommentToStatusHistory($comment, false, $visibleOnFront);
-        $history->setIsCustomerNotified(false);
-        $this->historyRepository->save($history);
     }
 
     private function format($street, $city, $region): string
